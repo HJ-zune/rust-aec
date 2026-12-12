@@ -1,1 +1,4 @@
-// Filled in by its bench item. See src/bench/mod.rs.
+// Room model (bench item B4): builds bench inputs with known parts.
+pub mod filt;
+pub mod music;
+pub mod rng;
