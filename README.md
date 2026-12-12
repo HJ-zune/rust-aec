@@ -211,7 +211,7 @@ rust-aec. They survive device changes made from the tray menu.
 |---|---|---|---|
 | `suppression` | `stock`, `light`, `minimal`, `off` | `light` | How hard the non-linear stage may cut what the linear filter leaves. `stock` is the original behaviour. Go towards `off` if your voice still drops out; go towards `stock` if too much music is left. |
 | `reference` | `mono`, `stereo` | `mono` | `stereo` models each speaker separately. It removes more music but, in simulation, cut more speech too; try it once `suppression` is settled. |
-| `filter_blocks` | `13`-`60` | `25` | Length of the linear echo model, 4 ms of room per block. Longer covers more reverb but copes worse with clock drift between the DAC and the microphone. |
+| `filter_blocks` | `13`-`150` | `25` | Length of the linear echo model, 4 ms of room per block. Longer covers more reverb but copes worse with clock drift between the DAC and the microphone. In the bench (`docs/rust-aec/BENCH.md`) 60 to 100 blocks removed far more steady noise than 25 in a room with a half-second decay, and made no difference on song-like music. |
 | `mic_delay_ms` | `0`-`100` | `40` | Fixed microphone delay so the speaker reference always arrives before its echo. Adds the same latency to your voice. |
 
 Other changes in this fork:

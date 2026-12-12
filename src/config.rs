@@ -7,7 +7,7 @@
 // Echo-canceller tuning (edit by hand, then restart rust-aec):
 //   suppression=stock|light|minimal|off   default light
 //   reference=mono|stereo                 default mono
-//   filter_blocks=<13..60>                default 25 (4 ms of room per block)
+//   filter_blocks=<13..150>               default 25 (4 ms of room per block)
 //   mic_delay_ms=<0..100>                 default 40
 
 use std::collections::HashMap;
@@ -32,6 +32,14 @@ pub enum Suppression {
     /// Linear cancellation only.
     Off,
 }
+
+/// Shortest and longest `filter_blocks` accepted from the config file.
+/// The upper limit was 60 until the bench (docs/rust-aec/BENCH.md) showed
+/// that on steady noise in the synthetic room 100 blocks reach the noise
+/// floor with the linear filter alone, where 60 stop about 10 dB short.
+/// 150 gave nothing more than 100.
+pub const MIN_FILTER_BLOCKS: usize = 13;
+pub const MAX_FILTER_BLOCKS: usize = 150;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tuning {
@@ -74,7 +82,7 @@ impl Tuning {
             };
         }
         if let Some(n) = map.get("filter_blocks").and_then(|v| v.parse::<usize>().ok()) {
-            t.filter_blocks = n.clamp(13, 60);
+            t.filter_blocks = n.clamp(MIN_FILTER_BLOCKS, MAX_FILTER_BLOCKS);
         }
         if let Some(n) = map.get("mic_delay_ms").and_then(|v| v.parse::<usize>().ok()) {
             t.mic_delay_ms = n.min(100);
@@ -171,7 +179,9 @@ mod tests {
         );
         assert_eq!(t.suppression, Suppression::Minimal);
         assert!(t.stereo_reference);
-        assert_eq!(t.filter_blocks, 60);
+        assert_eq!(t.filter_blocks, 150);
+        assert_eq!(Tuning::parse("filter_blocks=100").filter_blocks, 100);
+        assert_eq!(Tuning::parse("filter_blocks=2").filter_blocks, 13);
         assert_eq!(t.mic_delay_ms, 25);
     }
 

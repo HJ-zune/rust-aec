@@ -322,7 +322,7 @@ mod tests {
         ]))
         .unwrap();
         let t = run.tuning.resolve().unwrap();
-        // Flags are not clamped to the live 13..60 range: the bench may go past it.
+        // Flags are not clamped to the live 13..150 range: the bench may go past it.
         assert_eq!(
             t,
             Tuning { filter_blocks: 120, suppression: Suppression::Off, mic_delay_ms: 0, stereo_reference: true }
