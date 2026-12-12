@@ -4,6 +4,8 @@
 // 10 ms frame between the rings: reference alignment, the fixed microphone
 // delay, and keeping the output ring level steady.
 
+use std::sync::Mutex;
+
 use anyhow::Result;
 use sonora::config::{EchoCanceller, Pipeline};
 use sonora::{AudioProcessing, Config, StreamConfig};
@@ -22,9 +24,17 @@ pub const SAMPLE_RATE: usize = 48_000;
 /// The reference ring always carries interleaved stereo.
 pub const REF_CHANNELS: usize = 2;
 /// Reference frames kept queued to absorb packet jitter (20 ms).
-const REF_CUSHION: usize = 2 * FRAME_SIZE;
+pub const REF_CUSHION: usize = 2 * FRAME_SIZE;
 /// Output samples kept queued for the render thread (10 ms).
-const OUT_CUSHION: usize = FRAME_SIZE;
+pub const OUT_CUSHION: usize = FRAME_SIZE;
+
+/// Held while the tuning hook is installed and the canceller is built.
+/// sonora reads the hooked default only inside `build()` (four times: the
+/// mono and the multichannel config, for each of its two initialisations)
+/// and never again while processing, so this is enough for processors built
+/// at the same time, as the bench and the tests do, to each get their own
+/// tuning.
+static BUILD_LOCK: Mutex<()> = Mutex::new(());
 
 /// Apply rust-aec's tuning to an AEC3 config.
 fn apply_tuning(c: &mut EchoCanceller3Config, t: Tuning) {
@@ -80,6 +90,9 @@ impl AecProcessor {
     pub fn with_tuning(tuning: Tuning) -> Result<Self> {
         // sonora builds its AEC3 config from `Default`, so the tuning is
         // installed as a hook on the (vendored) default before building.
+        // The hook is process-wide: keep other builders out until this
+        // processor has read it.
+        let build_guard = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         set_default_override(Some(Box::new(move |c| apply_tuning(c, tuning))));
 
         let stereo = tuning.stereo_reference;
@@ -97,6 +110,7 @@ impl AecProcessor {
             .capture_config(StreamConfig::new(SAMPLE_RATE as u32, NUM_CHANNELS as u16))
             .render_config(StreamConfig::new(SAMPLE_RATE as u32, render_channels))
             .build();
+        drop(build_guard);
 
         Ok(Self {
             apm,
