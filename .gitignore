@@ -1,1 +1,3 @@
 /target
+# Private recordings and room measurements never enter the repo.
+/testdata/private/
