@@ -36,6 +36,15 @@ features = [
     "Win32_System_RemoteDesktop",
 ]
 
+# The bench runs minutes of audio through the canceller in its tests. Without
+# optimisation that takes far too long, so tests and their dependencies are
+# built optimised. Release builds are not affected.
+[profile.test]
+opt-level = 2
+
+[profile.test.package."*"]
+opt-level = 3
+
 [build-dependencies]
 embed-resource = "3"
 

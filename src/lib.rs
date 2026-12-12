@@ -10,8 +10,11 @@
 pub mod aec;
 pub mod align;
 pub mod audio;
+pub mod bench;
 pub mod config;
+pub mod dsp;
 pub mod sync;
+pub mod wav;
 
 #[cfg(windows)]
 pub mod autostart;
