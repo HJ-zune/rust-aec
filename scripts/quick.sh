@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# QUICK check (brief section 3): run before every merge to the work branch.
+#   1. cargo test for the platform-neutral code
+#   2. the item's own scripted check, if one is passed as arguments
+#   3. a scan that no private audio, secret or workflow file is staged or tracked
+# Usage: scripts/quick.sh [item check command ...]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== QUICK 1/3: cargo test --locked"
+cargo test --locked
+
+if [ "$#" -gt 0 ]; then
+    echo "== QUICK 2/3: item check: $*"
+    "$@"
+else
+    echo "== QUICK 2/3: no item check given"
+fi
+
+echo "== QUICK 3/3: privacy and policy scan"
+fail=0
+# Everything git would commit or already tracks.
+files=$( { git diff --cached --name-only --diff-filter=ACMR; git ls-files; } | sort -u)
+
+# Private recordings and measurements never enter the repo.
+if echo "$files" | grep -E '^testdata/private/' ; then
+    echo "FAIL: files under testdata/private/ are staged or tracked"; fail=1
+fi
+# The owner's recordings by name, wherever they might be copied to.
+if echo "$files" | grep -Ei '(private-recording)' ; then
+    echo "FAIL: a file named like a private recording is staged or tracked"; fail=1
+fi
+# Audio outside the synthetic test data folder is suspicious by default.
+if echo "$files" | grep -Ei '\.(wav|flac|mp3|ogg|m4a|aiff?|mdat|frd)$' | grep -Ev '^testdata/synthetic/' ; then
+    echo "FAIL: audio or measurement file outside testdata/synthetic/"; fail=1
+fi
+# GitHub Actions stay off.
+if echo "$files" | grep -E '^\.github/workflows/' ; then
+    echo "FAIL: a workflow file is staged or tracked"; fail=1
+fi
+# Obvious secrets in staged text.
+if git diff --cached -U0 | grep -E '^\+' | grep -Ei '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{12,})' ; then
+    echo "FAIL: something that looks like a secret is staged"; fail=1
+fi
+if [ "$fail" -ne 0 ]; then
+    echo "QUICK: FAILED"; exit 1
+fi
+echo "QUICK: PASS"
