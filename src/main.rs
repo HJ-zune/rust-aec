@@ -1,4 +1,4 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 // Rust AEC Virtual Microphone
 //
@@ -7,26 +7,39 @@
 // virtual audio cable device.
 //
 // Runs as a system tray application. Pass --verbose for console diagnostics.
+//
+// The modules live in the rust_aec library (src/lib.rs). The live engine is
+// Windows-only; on other systems this binary only explains that.
 
-mod aec;
-mod align;
-mod audio;
-mod autostart;
-mod config;
-mod engine;
-mod sync;
-mod tray;
-
+#[cfg(windows)]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
 use std::sync::{Arc, Mutex};
+#[cfg(windows)]
 use std::thread;
 
+#[cfg(windows)]
 use anyhow::{Context, Result};
 
-use crate::audio::device;
-use crate::engine::{AudioEngine, EngineCommand};
-use crate::tray::TrayState;
+#[cfg(windows)]
+use rust_aec::audio::device;
+#[cfg(windows)]
+use rust_aec::engine::{AudioEngine, EngineCommand};
+#[cfg(windows)]
+use rust_aec::tray::TrayState;
+#[cfg(windows)]
+use rust_aec::{config, tray};
 
+#[cfg(not(windows))]
+fn main() {
+    eprintln!(
+        "rust-aec: the live echo canceller runs on Windows only (it uses WASAPI).\n\
+         On this system the library, its tests and the offline tools still work: run `cargo test`."
+    );
+    std::process::exit(2);
+}
+
+#[cfg(windows)]
 fn main() {
     let verbose = std::env::args().any(|a| a == "--verbose" || a == "-v");
 
@@ -45,6 +58,7 @@ fn main() {
     }
 }
 
+#[cfg(windows)]
 fn show_error_box(msg: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     use windows::core::PCWSTR;
@@ -63,6 +77,7 @@ fn show_error_box(msg: &str) {
     }
 }
 
+#[cfg(windows)]
 fn run(verbose: bool) -> Result<()> {
     unsafe {
         if verbose {
@@ -318,7 +333,7 @@ fn run(verbose: bool) -> Result<()> {
     let monitor_thread = thread::Builder::new()
         .name("session-monitor".into())
         .spawn(move || {
-            crate::audio::session_monitor::session_monitor_loop(
+            rust_aec::audio::session_monitor::session_monitor_loop(
                 monitor_output_id,
                 monitor_cmd_tx,
                 monitor_state,
