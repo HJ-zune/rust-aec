@@ -8,6 +8,8 @@ crossbeam-channel = "0.5"
 ringbuf = "0.4"
 anyhow = "1"
 sonora = "0.1"
+# Used directly for AEC3 tuning; resolved to the vendored fork below.
+sonora-aec3 = "0.1.0"
 windows-core = "0.58"
 
 [dependencies.windows]
@@ -34,6 +36,7 @@ features = [
 embed-resource = "3"
 
 [patch.crates-io]
-# Local fork of sonora-aec3 with the zero_filter off-by-one bug fixed.
-# See vendor/sonora-aec3/src/adaptive_fir_filter.rs (update_size fn).
+# Local fork of sonora-aec3 with the zero_filter off-by-one bug fixed
+# (vendor/sonora-aec3/src/adaptive_fir_filter.rs, update_size fn) and a hook
+# for overriding the default AEC3 config (config.rs, set_default_override).
 sonora-aec3 = { path = "vendor/sonora-aec3" }

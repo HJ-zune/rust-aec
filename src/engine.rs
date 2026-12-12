@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use crossbeam_channel::Receiver;
 
-use crate::aec::{AecProcessor, FRAME_SIZE, SAMPLE_RATE};
+use crate::aec::{AecProcessor, FRAME_SIZE, REF_CHANNELS, SAMPLE_RATE};
 use crate::audio::device;
 use crate::sync::AudioRingBuf;
 use crate::tray::TrayState;
@@ -57,7 +57,8 @@ impl RefPipeline {
     fn new(speaker_id: &str, output_id: &str, paused: Arc<AtomicBool>) -> Result<Self> {
         let buf_capacity = SAMPLE_RATE / 5; // 200 ms
 
-        let ref_ring = AudioRingBuf::new(buf_capacity);
+        // The reference ring carries interleaved stereo.
+        let ref_ring = AudioRingBuf::new(buf_capacity * REF_CHANNELS);
         let out_ring = AudioRingBuf::new(buf_capacity);
 
         let (ref_prod, ref_cons) = ref_ring.split();
@@ -300,6 +301,7 @@ impl AudioEngine {
         ref_pipe: &Option<RefPipeline>,
         mic_capture: &mut Option<MicCapture>,
         processor: &mut Option<AecProcessor>,
+        realign: &mut bool,
     ) -> Result<()> {
         if mic_capture.is_some() || ref_pipe.is_none() {
             return Ok(());
@@ -329,6 +331,7 @@ impl AudioEngine {
                 if processor.is_none() {
                     *processor = Some(AecProcessor::new()?);
                 }
+                *realign = true;
             }
             Err(e) => {
                 if self.verbose {
@@ -348,6 +351,7 @@ impl AudioEngine {
         ref_pipe: &mut Option<RefPipeline>,
         mic_capture: &mut Option<MicCapture>,
         processor: &mut Option<AecProcessor>,
+        realign: &mut bool,
         paused: bool,
         paused_flag: Arc<AtomicBool>,
     ) -> Result<()> {
@@ -382,6 +386,7 @@ impl AudioEngine {
             ref_pipe,
             mic_capture,
             processor,
+            realign,
         )?;
 
         paused_flag.store(false, Ordering::Relaxed);
@@ -435,8 +440,10 @@ impl AudioEngine {
         let mut processor: Option<AecProcessor> = Some(AecProcessor::new()?);
 
         let mut mic_frame = vec![0.0f32; FRAME_SIZE];
-        let mut ref_frame = vec![0.0f32; FRAME_SIZE];
         let mut out_frame = vec![0.0f32; FRAME_SIZE];
+        // Set whenever mic capture (re)starts: reference audio queued while the
+        // mic was still opening must be dropped before the first frame.
+        let mut realign = true;
         let mut frames_processed: u64 = 0;
         let mut last_report = Instant::now();
         let mut paused = true;
@@ -468,6 +475,7 @@ impl AudioEngine {
                     &mut ref_pipe,
                     &mut mic_capture,
                     &mut processor,
+                    &mut realign,
                     paused,
                     paused_flag.clone(),
                 )?;
@@ -515,6 +523,7 @@ impl AudioEngine {
                         &mut ref_pipe,
                         &mut mic_capture,
                         &mut processor,
+                        &mut realign,
                         paused,
                         paused_flag.clone(),
                     )?;
@@ -550,6 +559,7 @@ impl AudioEngine {
                         &mut ref_pipe,
                         &mut mic_capture,
                         &mut processor,
+                        &mut realign,
                         paused,
                         paused_flag.clone(),
                     )?;
@@ -585,6 +595,7 @@ impl AudioEngine {
                         &mut ref_pipe,
                         &mut mic_capture,
                         &mut processor,
+                        &mut realign,
                         paused,
                         paused_flag.clone(),
                     )?;
@@ -625,6 +636,7 @@ impl AudioEngine {
                         &mut ref_pipe,
                         &mut mic_capture,
                         &mut processor,
+                        &mut realign,
                         paused,
                         paused_flag.clone(),
                     )?;
@@ -653,6 +665,7 @@ impl AudioEngine {
                         &mut ref_pipe,
                         &mut mic_capture,
                         &mut processor,
+                        &mut realign,
                         paused,
                         paused_flag.clone(),
                     )?;
@@ -686,44 +699,41 @@ impl AudioEngine {
 
                 mc.cons.pop(&mut mic_frame);
 
-                let ref_available = ref_pipe.ref_cons.available().min(FRAME_SIZE);
-                ref_pipe.ref_cons.pop(&mut ref_frame[..ref_available]);
-                ref_frame[ref_available..].fill(0.0);
-
-                if ref_available == 0 {
-                    // No far-end audio: pass through directly.
-                    out_frame.copy_from_slice(&mic_frame);
-                } else {
-                    processor.as_mut().unwrap().process_frame(
-                        &mic_frame,
-                        &ref_frame,
-                        &mut out_frame,
-                    );
+                let aec = processor.as_mut().unwrap();
+                if realign {
+                    aec.restart_alignment(&mut ref_pipe.ref_cons);
+                    realign = false;
                 }
-
-                ref_pipe.out_prod.push(&out_frame);
+                // Pulls the matching reference, cancels, and queues the output.
+                aec.process(
+                    &mic_frame,
+                    &mut ref_pipe.ref_cons,
+                    &mut ref_pipe.out_prod,
+                    &mut out_frame,
+                );
                 frames_processed += 1;
 
                 if self.verbose && last_report.elapsed().as_secs() >= 2 {
                     let mic_peak = mic_frame.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
                     let out_peak = out_frame.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
+                    let (trims, resyncs) = aec.alignment_stats();
                     println!(
-                        "[diag] frames={}, mic_peak={:.4}, out_peak={:.4}, mic_buf={}, ref_buf={}, out_buf={}",
+                        "[diag] frames={}, mic_peak={:.4}, out_peak={:.4}, mic_buf={}, ref_ms={}, out_buf={}, trims={}, resyncs={}",
                         frames_processed,
                         mic_peak,
                         out_peak,
                         mc.cons.available(),
-                        ref_pipe.ref_cons.available(),
+                        aec.ref_backlog_ms(),
                         ref_pipe.out_prod.available(),
+                        trims,
+                        resyncs,
                     );
                     last_report = Instant::now();
                 }
             } else {
                 // --- Loopback+render up but mic not yet started (edge case): feed silence ---
                 let available = ref_pipe.ref_cons.available();
-                if available >= FRAME_SIZE {
-                    ref_pipe.ref_cons.pop(&mut ref_frame[..FRAME_SIZE]);
-                }
+                ref_pipe.ref_cons.skip(available);
                 out_frame.fill(0.0);
                 ref_pipe.out_prod.push(&out_frame);
                 thread::sleep(Duration::from_millis(10));

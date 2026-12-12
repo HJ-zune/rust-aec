@@ -8,7 +8,7 @@
 /// Most users should not need to modify these values — the defaults match
 /// the upstream C++ WebRTC configuration. Use [`validate()`](Self::validate) to
 /// clamp all parameters to reasonable ranges.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct EchoCanceller3Config {
     /// Render buffering and excess detection settings.
     pub buffering: Buffering,
@@ -34,6 +34,44 @@ pub struct EchoCanceller3Config {
     pub suppressor: Suppressor,
     /// Multi-channel processing settings.
     pub multi_channel: MultiChannel,
+}
+
+/// Signature of a hook that adjusts every default-constructed config.
+pub type DefaultOverride = Box<dyn Fn(&mut EchoCanceller3Config) + Send + Sync>;
+
+/// rust-aec addition: process-wide hook applied to every `Default::default()`
+/// config. `sonora` builds its AEC3 config from `Default` and exposes no way to
+/// tune it, so the application installs its tuning here before creating the
+/// audio processor.
+static DEFAULT_OVERRIDE: std::sync::RwLock<Option<DefaultOverride>> = std::sync::RwLock::new(None);
+
+/// Install (or clear, with `None`) the hook applied to default configs.
+pub fn set_default_override(hook: Option<DefaultOverride>) {
+    *DEFAULT_OVERRIDE.write().unwrap() = hook;
+}
+
+impl Default for EchoCanceller3Config {
+    fn default() -> Self {
+        let mut cfg = Self {
+            buffering: Default::default(),
+            delay: Default::default(),
+            filter: Default::default(),
+            erle: Default::default(),
+            ep_strength: Default::default(),
+            echo_audibility: Default::default(),
+            render_levels: Default::default(),
+            echo_removal_control: Default::default(),
+            echo_model: Default::default(),
+            comfort_noise: Default::default(),
+            suppressor: Default::default(),
+            multi_channel: Default::default(),
+        };
+        if let Some(hook) = DEFAULT_OVERRIDE.read().unwrap().as_ref() {
+            hook(&mut cfg);
+            cfg.validate();
+        }
+        cfg
+    }
 }
 
 impl EchoCanceller3Config {

@@ -63,6 +63,23 @@ impl AudioConsumer {
     pub fn available(&self) -> usize {
         self.inner.occupied_len()
     }
+
+    /// Discard up to `n` samples. Returns number of samples discarded.
+    pub fn skip(&mut self, n: usize) -> usize {
+        self.inner.skip(n)
+    }
+}
+
+impl crate::align::SampleSource for AudioConsumer {
+    fn available(&self) -> usize {
+        AudioConsumer::available(self)
+    }
+    fn pop(&mut self, dst: &mut [f32]) -> usize {
+        AudioConsumer::pop(self, dst)
+    }
+    fn skip(&mut self, n: usize) -> usize {
+        AudioConsumer::skip(self, n)
+    }
 }
 
 // SAFETY: The ring buffer consumer is only used from one thread.

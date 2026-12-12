@@ -13,11 +13,13 @@ use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 use crate::aec::SAMPLE_RATE;
 use crate::audio::device::{self, CoTaskMemGuard, HandleGuard};
-use crate::audio::pcm::{convert_to_f32_mono_into, resample_into};
+use crate::audio::pcm::{convert_to_f32_stereo_into, resample_stereo_into};
 use crate::sync::AudioProducer;
 
 /// Run the loopback capture loop on a render device.
-/// Captures system audio output and pushes mono f32 samples into `producer`.
+/// Captures system audio output and pushes interleaved stereo f32 samples
+/// (L, R per frame) into `producer`, so the canceller can use either a mono
+/// downmix or both channels as its reference.
 /// While `paused` is true the WASAPI buffer is still drained but data is discarded.
 /// Blocks until `stop` is set to true.
 pub fn loopback_loop(
@@ -52,8 +54,9 @@ pub fn loopback_loop(
         let device_channels = wfx.nChannels as usize;
         let device_rate = wfx.nSamplesPerSec as usize;
         let bits = wfx.wBitsPerSample;
-        let mut mono_buf = Vec::new();
+        let mut stereo_buf = Vec::new();
         let mut resampled_buf = Vec::new();
+        let (mut left, mut right, mut scratch) = (Vec::new(), Vec::new(), Vec::new());
 
         while !stop.load(Ordering::Relaxed) {
             let _ = WaitForSingleObject(event.get(), 20);
@@ -68,8 +71,8 @@ pub fn loopback_loop(
                 let frames = num_frames as usize;
 
                 // AUDCLNT_BUFFERFLAGS_SILENT (0x2): no real audio playing.
-                // Skip conversion/resampling/push so the engine sees an empty
-                // ref buffer and can bypass AEC entirely.
+                // Skip conversion/resampling/push; the engine feeds the
+                // canceller silence when the reference ring is empty.
                 // While paused: drain the WASAPI buffer but discard — no push.
                 if flags & 0x2 != 0 || paused.load(Ordering::Relaxed) {
                     capture_client.ReleaseBuffer(num_frames)?;
@@ -77,13 +80,27 @@ pub fn loopback_loop(
                     continue;
                 }
 
-                convert_to_f32_mono_into(buffer, frames, device_channels, bits, &mut mono_buf);
+                convert_to_f32_stereo_into(
+                    buffer,
+                    frames,
+                    device_channels,
+                    bits,
+                    &mut stereo_buf,
+                );
 
                 let samples = if device_rate != SAMPLE_RATE {
-                    resample_into(&mono_buf, device_rate, SAMPLE_RATE, &mut resampled_buf);
+                    resample_stereo_into(
+                        &stereo_buf,
+                        device_rate,
+                        SAMPLE_RATE,
+                        &mut left,
+                        &mut right,
+                        &mut scratch,
+                        &mut resampled_buf,
+                    );
                     resampled_buf.as_slice()
                 } else {
-                    mono_buf.as_slice()
+                    stereo_buf.as_slice()
                 };
 
                 producer.push(samples);

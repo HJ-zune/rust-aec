@@ -138,8 +138,9 @@ src/
     pcm.rs             # Reusable PCM conversion/resampling scratch helpers
     render.rs          # Clean audio output thread (writes to virtual cable)
     session_monitor.rs # WASAPI session callbacks → Resume/Pause mic on demand
+  align.rs             # Reference alignment, drift trimming, mic delay line
   aec/
-    mod.rs             # AEC processor (sonora WebRTC AEC3)
+    mod.rs             # AEC processor (sonora WebRTC AEC3) + tuning + per-frame pipeline
   sync/
     mod.rs             # Lock-free ring buffers for inter-thread audio
 build.rs               # Embeds app.ico via Windows resource compiler
@@ -148,7 +149,8 @@ resources/
   app.ico              # Application icon (compiled from icon.svg)
   app.rc               # Windows resource script
 vendor/
-  sonora-aec3/         # Patched fork of sonora-aec3 (off-by-one fix in adaptive_fir_filter.rs)
+  sonora-aec3/         # Patched fork of sonora-aec3 (off-by-one fix in adaptive_fir_filter.rs,
+                       # default-config override hook in config.rs)
 ```
 
 ## Technical Details
@@ -162,6 +164,7 @@ vendor/
 | Channels | Mono (downmixed internally) |
 | Format support | f32 and i16 PCM |
 | Buffer size | 200ms ring buffers |
+| Added voice latency | ~50 ms (40 ms microphone delay + ~10 ms filter bank) |
 | Rust edition | 2024 |
 
 ### Architecture
@@ -192,6 +195,40 @@ output=<WASAPI endpoint ID>
 Priority order: **CLI argument > saved config > auto-detect > wait**.
 
 You can delete `rust-aec.cfg` to reset all devices to auto-detect.
+
+## Far-field tuning (speakers + distant microphone)
+
+The stock WebRTC AEC3 settings assume a microphone close to the mouth. With
+loud speakers and a microphone that is as far from you as from the speakers,
+your voice can be 10-20 dB *quieter* than the echo at the microphone, and the
+stock suppressor then gates the talker along with the music. This fork changes
+the defaults for that situation and makes them adjustable.
+
+Add any of these lines to `rust-aec.cfg` (next to the executable) and restart
+rust-aec. They survive device changes made from the tray menu.
+
+| Key | Values | Default | What it does |
+|---|---|---|---|
+| `suppression` | `stock`, `light`, `minimal`, `off` | `light` | How hard the non-linear stage may cut what the linear filter leaves. `stock` is the original behaviour. Go towards `off` if your voice still drops out; go towards `stock` if too much music is left. |
+| `reference` | `mono`, `stereo` | `mono` | `stereo` models each speaker separately. It removes more music but, in simulation, cut more speech too; try it once `suppression` is settled. |
+| `filter_blocks` | `13`-`60` | `25` | Length of the linear echo model, 4 ms of room per block. Longer covers more reverb but copes worse with clock drift between the DAC and the microphone. |
+| `mic_delay_ms` | `0`-`100` | `40` | Fixed microphone delay so the speaker reference always arrives before its echo. Adds the same latency to your voice. |
+
+Other changes in this fork:
+
+- **Reference alignment.** Reference audio queued while the microphone was
+  opening is dropped, a 20 ms cushion absorbs packet jitter, and clock drift
+  between devices is corrected one sample at a time instead of in 10 ms slips.
+- **No bypass.** Frames always pass through the canceller (with a silent
+  reference when nothing is playing), so the signal path and its latency never
+  change mid-stream.
+- **Stereo loopback capture**, so `reference=stereo` is possible.
+
+`--verbose` now prints `ref_ms` (reference queued behind the current frame,
+normally 20), `trims` (single-sample drift corrections so far) and `resyncs`
+(hard realignments). `trims` rising by more than a few per second means the
+DAC and microphone clocks differ a lot, which limits how much the linear
+filter can remove.
 
 ## Troubleshooting
 

@@ -209,6 +209,7 @@ dependencies = [
  "embed-resource",
  "ringbuf",
  "sonora",
+ "sonora-aec3",
  "windows",
  "windows-core",
 ]

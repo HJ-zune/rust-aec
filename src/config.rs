@@ -1,5 +1,14 @@
-// Persistent device selection config stored next to the executable.
-// Format: simple key=value lines (mic=<id>, speaker=<id>, output=<id>).
+// Persistent config stored next to the executable (rust-aec.cfg).
+// Format: simple key=value lines.
+//
+// Device selections (written by the tray menu):
+//   mic=<id>  speaker=<id>  output=<id>
+//
+// Echo-canceller tuning (edit by hand, then restart rust-aec):
+//   suppression=stock|light|minimal|off   default light
+//   reference=mono|stereo                 default mono
+//   filter_blocks=<13..60>                default 25 (4 ms of room per block)
+//   mic_delay_ms=<0..100>                 default 40
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -10,32 +19,98 @@ pub struct Config {
     pub output: Option<String>,
 }
 
+/// How hard the non-linear stage may cut whatever the linear filter leaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Suppression {
+    /// WebRTC defaults: tuned for a microphone close to the mouth. With a
+    /// distant mic and loud speakers it gates the talker along with the music.
+    Stock,
+    /// Suppress only where leftover echo clearly dominates the voice.
+    Light,
+    /// Barely suppress; leaves more music but never touches the voice.
+    Minimal,
+    /// Linear cancellation only.
+    Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tuning {
+    pub suppression: Suppression,
+    pub stereo_reference: bool,
+    pub filter_blocks: usize,
+    pub mic_delay_ms: usize,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Self {
+            suppression: Suppression::Light,
+            stereo_reference: false,
+            filter_blocks: 25,
+            mic_delay_ms: 40,
+        }
+    }
+}
+
+impl Tuning {
+    /// Parse tuning keys from config text; unknown or bad values keep defaults.
+    pub fn parse(text: &str) -> Self {
+        let map = parse_lines(text);
+        let mut t = Self::default();
+        if let Some(v) = map.get("suppression") {
+            t.suppression = match v.to_ascii_lowercase().as_str() {
+                "stock" => Suppression::Stock,
+                "light" => Suppression::Light,
+                "minimal" => Suppression::Minimal,
+                "off" => Suppression::Off,
+                _ => t.suppression,
+            };
+        }
+        if let Some(v) = map.get("reference") {
+            t.stereo_reference = match v.to_ascii_lowercase().as_str() {
+                "stereo" => true,
+                "mono" => false,
+                _ => t.stereo_reference,
+            };
+        }
+        if let Some(n) = map.get("filter_blocks").and_then(|v| v.parse::<usize>().ok()) {
+            t.filter_blocks = n.clamp(13, 60);
+        }
+        if let Some(n) = map.get("mic_delay_ms").and_then(|v| v.parse::<usize>().ok()) {
+            t.mic_delay_ms = n.min(100);
+        }
+        t
+    }
+}
+
+const DEVICE_KEYS: [&str; 3] = ["mic", "speaker", "output"];
+
 fn config_path() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     Some(exe.parent()?.join("rust-aec.cfg"))
 }
 
-pub fn load() -> Config {
-    let Some(path) = config_path() else {
-        return Config {
-            mic: None,
-            speaker: None,
-            output: None,
-        };
-    };
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Config {
-            mic: None,
-            speaker: None,
-            output: None,
-        };
-    };
-    let mut map: HashMap<&str, &str> = HashMap::new();
+fn read_text() -> Option<String> {
+    std::fs::read_to_string(config_path()?).ok()
+}
+
+fn parse_lines(text: &str) -> HashMap<&str, &str> {
+    let mut map = HashMap::new();
     for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            continue;
+        }
         if let Some((k, v)) = line.split_once('=') {
             map.insert(k.trim(), v.trim());
         }
     }
+    map
+}
+
+pub fn load() -> Config {
+    let text = read_text().unwrap_or_default();
+    let map = parse_lines(&text);
     Config {
         mic: map.get("mic").map(|s| s.to_string()),
         speaker: map.get("speaker").map(|s| s.to_string()),
@@ -43,8 +118,18 @@ pub fn load() -> Config {
     }
 }
 
-pub fn save(mic: Option<&str>, speaker: Option<&str>, output: Option<&str>) {
-    let Some(path) = config_path() else { return };
+pub fn load_tuning() -> Tuning {
+    Tuning::parse(&read_text().unwrap_or_default())
+}
+
+/// Rebuild the config text with new device lines, keeping every other line
+/// (tuning keys, comments) exactly as the user wrote it.
+fn merge_devices(
+    existing: &str,
+    mic: Option<&str>,
+    speaker: Option<&str>,
+    output: Option<&str>,
+) -> String {
     let mut lines = Vec::new();
     if let Some(id) = mic {
         lines.push(format!("mic={id}"));
@@ -55,5 +140,52 @@ pub fn save(mic: Option<&str>, speaker: Option<&str>, output: Option<&str>) {
     if let Some(id) = output {
         lines.push(format!("output={id}"));
     }
-    let _ = std::fs::write(path, lines.join("\n"));
+    for line in existing.lines() {
+        let key = line.split_once('=').map(|(k, _)| k.trim()).unwrap_or("");
+        if !DEVICE_KEYS.contains(&key) && !line.trim().is_empty() {
+            lines.push(line.to_string());
+        }
+    }
+    lines.join("\n")
+}
+
+pub fn save(mic: Option<&str>, speaker: Option<&str>, output: Option<&str>) {
+    let Some(path) = config_path() else { return };
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let _ = std::fs::write(path, merge_devices(&existing, mic, speaker, output));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_when_file_has_only_devices() {
+        assert_eq!(Tuning::parse("mic=a\nspeaker=b\noutput=c"), Tuning::default());
+    }
+
+    #[test]
+    fn parses_and_clamps_tuning() {
+        let t = Tuning::parse(
+            "suppression = Minimal\nreference=stereo\nfilter_blocks=500\nmic_delay_ms=25\n# suppression=off",
+        );
+        assert_eq!(t.suppression, Suppression::Minimal);
+        assert!(t.stereo_reference);
+        assert_eq!(t.filter_blocks, 60);
+        assert_eq!(t.mic_delay_ms, 25);
+    }
+
+    #[test]
+    fn bad_values_fall_back_to_defaults() {
+        let t = Tuning::parse("suppression=loud\nreference=5.1\nfilter_blocks=abc");
+        assert_eq!(t, Tuning::default());
+    }
+
+    #[test]
+    fn saving_devices_keeps_tuning_lines() {
+        let before = "mic=old\nsuppression=off\n# my note\noutput=x\nreference=stereo";
+        let after = merge_devices(before, Some("new"), None, Some("y"));
+        assert_eq!(after, "mic=new\noutput=y\nsuppression=off\n# my note\nreference=stereo");
+        assert_eq!(Tuning::parse(&after).suppression, Suppression::Off);
+    }
 }

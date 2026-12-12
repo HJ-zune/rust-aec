@@ -9,6 +9,7 @@
 // Runs as a system tray application. Pass --verbose for console diagnostics.
 
 mod aec;
+mod align;
 mod audio;
 mod autostart;
 mod config;
