@@ -26,6 +26,8 @@ mod echo;
 mod equalise;
 mod lag;
 mod stft;
+#[cfg(test)]
+mod tests;
 mod voice;
 
 use std::borrow::Cow;

@@ -308,3 +308,29 @@ pub(super) fn score_voice(scene: &Scene, cleaned: &[f32], kind: SegmentKind, opt
     }
     out
 }
+
+#[cfg(test)]
+pub(super) mod probe {
+    //! Lets the tests measure the capture constant.
+    use super::*;
+
+    /// The value CAPTURE should have for this scene, when `cleaned` has
+    /// nothing to do with its voice or echo: whatever the fit credits to the
+    /// voice was then caught by chance.
+    pub fn measured_capture(scene: &Scene, cleaned: &[f32], kind: SegmentKind) -> f64 {
+        let (cells, _) = collect(scene, cleaned, kind, &MeterOptions::default());
+        let (mut credited, mut unexplained) = (0.0, 0.0);
+        for cell in &cells {
+            let Some(f) = fit(cell) else { continue };
+            if !(f.has_voice && f.has_echo) {
+                continue;
+            }
+            let alike = norm2(cell.ve) / (cell.vv * cell.ee);
+            credited += norm2(f.a) * cell.vv * (1.0 - alike);
+            unexplained += f.unrelated / CELL_SIZE * (CELL_SIZE - 2.0 * CAPTURE);
+        }
+        // credited = c * unexplained / (CELL_SIZE - 2c), solved for c.
+        let r = credited / unexplained;
+        r * CELL_SIZE / (1.0 + 2.0 * r)
+    }
+}
