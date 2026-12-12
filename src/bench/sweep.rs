@@ -17,7 +17,7 @@ use anyhow::{Context, Result, bail};
 
 use super::meter::{self, Score};
 use super::offline::{self, Stats};
-use super::room::{SceneSpec, scene_levels, write_scene_wavs};
+use super::room::{MusicKind, SceneSpec, scene_levels, write_scene_wavs};
 use super::{SAMPLE_RATE, Scene, SegmentKind};
 use crate::config::{Suppression, Tuning};
 
@@ -134,10 +134,27 @@ pub fn synthetic_scenes(quick: bool) -> Vec<SceneDef> {
     let mut scenes = vec![scene_def(
         "synthetic",
         "Synthetic room, the owner's levels",
-        "The synthetic room built from the measured facts, music-like mix, synthetic voice.",
+        "The synthetic room built from the measured facts, music-like stereo mix (left and right \
+         about 60% alike), synthetic voice.",
         base().with_voice_to_echo_db(VOICE_TO_ECHO_DB),
     )];
     if !quick {
+        scenes.push(scene_def(
+            "synthetic-mono",
+            "Synthetic room, the same music in both speakers",
+            "The same scene with identical left and right channels, so a mono reference describes \
+             the echo completely. The difference to the first scene is what a mono reference \
+             costs on stereo music.",
+            base().with_music(MusicKind::Mix, 0.0).with_voice_to_echo_db(VOICE_TO_ECHO_DB),
+        ));
+        scenes.push(scene_def(
+            "synthetic-pink",
+            "Synthetic room, pink noise in both speakers",
+            "Steady pink noise in place of the song-like mix, identical in both speakers. The \
+             canceller's own delay estimate holds still on noise, so this scene shows what the \
+             filter length can do when it does.",
+            base().with_music(MusicKind::Pink, 0.0).with_voice_to_echo_db(VOICE_TO_ECHO_DB),
+        ));
         scenes.push(scene_def(
             "synthetic-loud",
             "Synthetic room, louder music",
@@ -160,6 +177,14 @@ pub fn synthetic_scenes(quick: bool) -> Vec<SceneDef> {
     scenes
 }
 
+/// The measured room as a both-speakers response (each speaker gets half of
+/// it), seat taken, with the recorded voice.
+fn private_both_speakers() -> Option<SceneSpec> {
+    let mut spec = SceneSpec::private_talker_moves(0.0)?;
+    spec.room_switch = None;
+    Some(spec)
+}
+
 /// Scenes on the private room and voice. `None` when the files are absent.
 pub fn private_scenes(quick: bool) -> Option<Vec<SceneDef>> {
     let timeline = sweep_timeline(quick);
@@ -167,10 +192,20 @@ pub fn private_scenes(quick: bool) -> Option<Vec<SceneDef>> {
         "private",
         "Measured room and recorded voice",
         "The measured impulse responses (left and right speaker) and the recorded voice with \
-         2 to 3 s pauses inserted, music-like mix.",
+         2 to 3 s pauses inserted, music-like stereo mix (left and right about 60% alike).",
         SceneSpec::private()?.with_timeline(&timeline).with_voice_to_echo_db(VOICE_TO_ECHO_DB),
     )];
     if !quick {
+        scenes.push(scene_def(
+            "private-pink",
+            "Measured room, pink noise in both speakers",
+            "Steady pink noise in place of the song-like mix, identical in both speakers \
+             (the both-speakers measurement), recorded voice.",
+            private_both_speakers()?
+                .with_timeline(&timeline)
+                .with_music(MusicKind::Pink, 0.0)
+                .with_voice_to_echo_db(VOICE_TO_ECHO_DB),
+        ));
         scenes.push(scene_def(
             "private-loud",
             "Measured room and recorded voice, louder music",
@@ -293,7 +328,13 @@ fn db(v: Option<f64>) -> String {
 }
 
 fn seconds(v: Option<f64>) -> String {
-    v.map_or("never".to_string(), |v| format!("{v:.1}"))
+    match v {
+        None => "never".to_string(),
+        // The meter's shortest answer is its first window: the removal was
+        // already at its final figure, whether that figure is large or small.
+        Some(v) if v < 0.5 => "at once".to_string(),
+        Some(v) => format!("{v:.1}"),
+    }
 }
 
 fn percent(v: Option<f64>) -> String {

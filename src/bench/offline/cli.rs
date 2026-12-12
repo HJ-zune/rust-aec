@@ -33,7 +33,8 @@ Commands:
          --quick is a short three-row smoke run.
   make   Write one bench scene as WAV files for listening: reference.wav,
          mic.wav, echo.wav, voice.wav, noise.wav. Scene names: synthetic,
-         synthetic-loud, synthetic-moves, private, private-loud, private-moves.
+         synthetic-mono, synthetic-pink, synthetic-loud, synthetic-moves, private,
+         private-pink, private-loud, private-moves.
 
 Tuning flags (defaults are the live defaults):
   --filter-blocks N                       echo filter length, 4 ms per block
