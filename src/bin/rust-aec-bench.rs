@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use anyhow::{Result, bail};
 use rust_aec::bench::offline::{self, cli};
+use rust_aec::bench::sweep;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,6 +33,8 @@ fn dispatch(args: &[String]) -> Result<()> {
             Ok(())
         }
         Some("run") => cmd_run(&args[1..]),
+        Some("sweep") => cmd_sweep(&args[1..]),
+        Some("make") => cmd_make(&args[1..]),
         Some(other) => bail!("unknown subcommand '{other}'"),
     }
 }
@@ -46,5 +49,53 @@ fn cmd_run(args: &[String]) -> Result<()> {
     let tuning = run.tuning.resolve()?;
     let report = offline::process_files(&run.reference, &run.mic, &run.out, tuning)?;
     print!("{}", cli::run_summary(&run, &report));
+    Ok(())
+}
+
+/// `sweep`: the tuning sweep; tables to stdout or into a markdown file.
+fn cmd_sweep(args: &[String]) -> Result<()> {
+    if wants_help(args) {
+        print!("{}", cli::USAGE);
+        return Ok(());
+    }
+    let parsed = sweep::parse_sweep_args(args)?;
+    let output = sweep::run_sweep(&parsed, &|line| eprintln!("{line}"))?;
+    match &parsed.out {
+        Some(path) => {
+            // A missing file starts empty; any other read error must not
+            // lead to the document being overwritten.
+            let doc = match std::fs::read_to_string(path) {
+                Ok(text) => text,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+                Err(e) => bail!("reading {}: {e}", path.display()),
+            };
+            std::fs::write(path, sweep::update_document(&doc, &output))?;
+            println!("tables written to {}", path.display());
+        }
+        None => {
+            for text in [&output.synthetic, &output.private].into_iter().flatten() {
+                println!("{text}");
+            }
+        }
+    }
+    if let Some(path) = &parsed.csv {
+        std::fs::write(path, &output.csv)?;
+        println!("every figure written to {}", path.display());
+    }
+    Ok(())
+}
+
+/// `make`: write one bench scene as WAV files for listening.
+fn cmd_make(args: &[String]) -> Result<()> {
+    if wants_help(args) {
+        print!("{}", cli::USAGE);
+        return Ok(());
+    }
+    let parsed = sweep::parse_make_args(args)?;
+    let (def, files) = sweep::make_scene(&parsed)?;
+    println!("{}\n{}", def.title, def.note);
+    for file in files {
+        println!("  {}", file.display());
+    }
     Ok(())
 }

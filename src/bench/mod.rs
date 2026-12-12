@@ -4,12 +4,14 @@
 //   room     builds a Scene (reference, microphone and its known parts)   B4
 //   offline  runs reference + microphone through the canceller           B2
 //   meter    scores the cleaned output against the Scene's known parts   B3
+//   sweep    runs many settings over the scenes and writes the tables    B5
 //
 // Everything here is platform-neutral. All audio is 48 kHz f32.
 
 pub mod meter;
 pub mod offline;
 pub mod room;
+pub mod sweep;
 
 /// Sample rate of every signal in the bench.
 pub const SAMPLE_RATE: usize = crate::aec::SAMPLE_RATE;

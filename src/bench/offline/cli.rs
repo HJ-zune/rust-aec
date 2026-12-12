@@ -16,12 +16,24 @@ rust-aec-bench: offline bench for rust-aec
 
 Usage:
   rust-aec-bench run --ref <ref.wav> --mic <mic.wav> --out <clean.wav> [tuning flags]
+  rust-aec-bench sweep [--out <BENCH.md>] [--csv <file.csv>] [--scenes all|synthetic|private]
+                       [--threads N] [--quick]
+  rust-aec-bench make --out-dir <dir> [--scene <name>]
   rust-aec-bench --help
 
 Commands:
   run    Run a reference WAV and a microphone WAV through the same per-frame
          pipeline as the live engine and write the cleaned WAV
          (48 kHz, mono, 32-bit float, as long as the microphone file).
+  sweep  Run the bench across filter length, suppression, microphone delay and
+         mono or stereo reference, and print the result tables. With --out the
+         tables are written into that markdown file between marker comments;
+         the text around them is kept. Private scenes run only when the private
+         recordings are present; their block is left as it is otherwise.
+         --quick is a short three-row smoke run.
+  make   Write one bench scene as WAV files for listening: reference.wav,
+         mic.wav, echo.wav, voice.wav, noise.wav. Scene names: synthetic,
+         synthetic-loud, synthetic-moves, private, private-loud, private-moves.
 
 Tuning flags (defaults are the live defaults):
   --filter-blocks N                       echo filter length, 4 ms per block
