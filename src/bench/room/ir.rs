@@ -91,21 +91,26 @@ impl RoomIr {
         self.scaled(10f64.powf((gain_db - self.left_pink_gain_db()) / 20.0))
     }
 
-    /// Both responses shifted on the time axis so the first direct sound
-    /// lands on `direct` samples. Moving later pads zeros in front; moving
-    /// earlier drops leading samples (the quiet run-up to the direct sound).
-    pub fn with_direct_at(&self, direct: usize) -> Self {
-        let now = self.direct_index();
-        let shift = |h: &[f32]| -> Vec<f32> {
-            if direct >= now {
-                let mut v = vec![0.0f32; direct - now];
+    /// Both responses moved along the time axis by `shift` samples. Later
+    /// (positive) pads zeros in front; earlier drops leading samples, which
+    /// must be the quiet run-up before the direct sound.
+    pub fn shifted(&self, shift: isize) -> Self {
+        let move_one = |h: &[f32]| -> Vec<f32> {
+            if shift >= 0 {
+                let mut v = vec![0.0f32; shift as usize];
                 v.extend_from_slice(h);
                 v
             } else {
-                h[now - direct..].to_vec()
+                h[(-shift) as usize..].to_vec()
             }
         };
-        Self { left: shift(&self.left), right: shift(&self.right) }
+        Self { left: move_one(&self.left), right: move_one(&self.right) }
+    }
+
+    /// Both responses shifted so the first direct sound lands on sample
+    /// `direct`.
+    pub fn with_direct_at(&self, direct: usize) -> Self {
+        self.shifted(direct as isize - self.direct_index() as isize)
     }
 
     /// The echo of an interleaved stereo reference at the microphone: left
