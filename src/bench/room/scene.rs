@@ -110,7 +110,9 @@ pub struct SceneSpec {
     pub room_gain_db: f64,
     /// Pure delay between the reference and the direct sound at the
     /// microphone, standing for output and capture latency. The echo is
-    /// never earlier than this, so the reference always leads.
+    /// never earlier than the reference. A delay shorter than the room
+    /// response's own run-up to its direct sound (2 ms in a measured
+    /// response, one sample in the synthetic one) is raised to that.
     pub echo_delay_ms: f64,
     /// Level of the music in the reference while it plays, dBFS RMS over
     /// both channels.
@@ -190,7 +192,7 @@ impl SceneSpec {
     /// The owner's room and voice. `None` when the private files are not
     /// on this machine. Same levels and timeline as the synthetic scene.
     pub fn private() -> Option<Self> {
-        Some(Self { room: RoomIr::private()?, ..Self::synthetic() }.with_private_voice()?)
+        Self { room: RoomIr::private()?, ..Self::synthetic() }.with_private_voice()
     }
 
     /// The owner's room with the talker leaving the seat `at_s` seconds
@@ -200,7 +202,7 @@ impl SceneSpec {
     /// for either seat state. `None` without the private files.
     pub fn private_talker_moves(at_s: f64) -> Option<Self> {
         let (seated, empty) = RoomIr::private_seated_and_empty()?;
-        Some(Self { room: seated, room_switch: Some(RoomSwitch { room: empty, at_s }), stereo_width: 0.0, ..Self::synthetic() }.with_private_voice()?)
+        Self { room: seated, room_switch: Some(RoomSwitch { room: empty, at_s }), stereo_width: 0.0, ..Self::synthetic() }.with_private_voice()
     }
 
     /// Swap in the owner's voice recording (with its rumble filtered out).
@@ -277,12 +279,14 @@ impl SceneSpec {
         }
 
         // Echo: through the room, direct sound `echo_delay_ms` after the
-        // reference. Both rooms move by the same amount so they stay on
-        // one time axis.
+        // reference. The responses are only ever moved later, never cut,
+        // so the shortest delay is the response's own run-up to its direct
+        // sound. Both rooms move by the same amount and stay on one time
+        // axis.
         let delay = (self.echo_delay_ms.max(0.0) * FS / 1000.0).round() as isize;
-        let shift = delay - self.room.direct_index() as isize;
+        let shift = (delay - self.room.direct_index() as isize).max(0);
         let room_gain = db_to_amp(self.room_gain_db);
-        let place = |room: &RoomIr| room.shifted(shift.max(-(room.len() as isize))).scaled(room_gain);
+        let place = |room: &RoomIr| room.shifted(shift).scaled(room_gain);
         let (room_a, room_b) = (place(&self.room), self.room_switch.as_ref().map(|s| (place(&s.room), s.at_s)));
         let render = |reference: &[f32]| -> Vec<f32> {
             let mut echo = room_a.echo(reference);
@@ -396,8 +400,9 @@ fn gate(len: usize, runs: &[(usize, usize)]) -> Vec<f32> {
     let fade = EDGE_FADE_MS * FS / 1000.0;
     let mut g = vec![0.0f32; len];
     for (start, end) in runs {
-        for i in *start..*end {
-            g[i] = (ramp((i - start) as f64 / fade) * ramp((end - i) as f64 / fade)) as f32;
+        let run = end - start;
+        for (i, v) in g[*start..*end].iter_mut().enumerate() {
+            *v = (ramp(i as f64 / fade) * ramp((run - i) as f64 / fade)) as f32;
         }
     }
     g

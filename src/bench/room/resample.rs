@@ -180,8 +180,8 @@ mod tests {
     fn click_position(y: &[f32]) -> f64 {
         let peak = (0..y.len()).max_by(|a, b| y[*a].abs().partial_cmp(&y[*b].abs()).unwrap()).unwrap();
         let (mut num, mut den) = (0.0f64, 0.0f64);
-        for i in peak - 40..=peak + 40 {
-            let e = (y[i] as f64).powi(2);
+        for (i, v) in y.iter().enumerate().skip(peak - 40).take(81) {
+            let e = (*v as f64).powi(2);
             num += i as f64 * e;
             den += e;
         }
