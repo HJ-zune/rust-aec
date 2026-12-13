@@ -4,7 +4,8 @@
 // Device selections (written by the tray menu):
 //   mic=<id>  speaker=<id>  output=<id>
 //
-// Echo-canceller tuning (edit by hand, then restart rust-aec):
+// Echo-canceller tuning (written by the tray's settings menus; can also be
+// edited by hand, then restart rust-aec):
 //   suppression=stock|light|minimal|off   default light
 //   reference=mono|stereo                 default mono
 //   filter_blocks=<13..150>               default 25 (4 ms of room per block)
@@ -91,7 +92,20 @@ impl Tuning {
     }
 }
 
+impl Suppression {
+    /// The value as written in the config file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Suppression::Stock => "stock",
+            Suppression::Light => "light",
+            Suppression::Minimal => "minimal",
+            Suppression::Off => "off",
+        }
+    }
+}
+
 const DEVICE_KEYS: [&str; 3] = ["mic", "speaker", "output"];
+const TUNING_KEYS: [&str; 4] = ["suppression", "reference", "filter_blocks", "mic_delay_ms"];
 
 fn config_path() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -163,9 +177,77 @@ pub fn save(mic: Option<&str>, speaker: Option<&str>, output: Option<&str>) {
     let _ = std::fs::write(path, merge_devices(&existing, mic, speaker, output));
 }
 
+/// Rebuild the config text with the four tuning keys set to `t`, keeping
+/// every other line (device selections, comments) as it is. All four keys
+/// are written, defaults included, so the file says what is in use.
+fn merge_tuning(existing: &str, t: Tuning) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    for line in existing.lines() {
+        let trimmed = line.trim();
+        let key = if trimmed.starts_with('#') {
+            ""
+        } else {
+            trimmed.split_once('=').map(|(k, _)| k.trim()).unwrap_or("")
+        };
+        if !TUNING_KEYS.contains(&key) && !trimmed.is_empty() {
+            lines.push(line.to_string());
+        }
+    }
+    lines.push(format!("suppression={}", t.suppression.key()));
+    lines.push(format!("reference={}", if t.stereo_reference { "stereo" } else { "mono" }));
+    lines.push(format!("filter_blocks={}", t.filter_blocks));
+    lines.push(format!("mic_delay_ms={}", t.mic_delay_ms));
+    lines.join("\n")
+}
+
+/// Write the tuning keys to the config file. The engine reads them when it
+/// next builds its canceller.
+pub fn save_tuning(t: Tuning) {
+    let Some(path) = config_path() else { return };
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let _ = std::fs::write(path, merge_tuning(&existing, t));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_tuning_reads_back_and_keeps_the_other_lines() {
+        let t = Tuning { suppression: Suppression::Minimal, stereo_reference: true, filter_blocks: 60, mic_delay_ms: 20 };
+        let before = "mic=a\n# my note\nsuppression=stock\nspeaker=b\n filter_blocks = 13 \noutput=c\nunknown=kept";
+        let after = merge_tuning(before, t);
+        assert_eq!(Tuning::parse(&after), t);
+        // Device lines, the comment and the unknown key survive, in order.
+        let kept: Vec<&str> = after.lines().take(5).collect();
+        assert_eq!(kept, ["mic=a", "# my note", "speaker=b", "output=c", "unknown=kept"]);
+        // Each tuning key appears once.
+        for key in TUNING_KEYS {
+            assert_eq!(after.lines().filter(|l| l.starts_with(&format!("{key}="))).count(), 1, "{key}");
+        }
+        // Saving devices afterwards keeps the tuning, and the other way round.
+        let devices = merge_devices(&after, Some("x"), None, Some("z"));
+        assert_eq!(Tuning::parse(&devices), t);
+        let again = merge_tuning(&devices, Tuning::default());
+        assert_eq!(Tuning::parse(&again), Tuning::default());
+        assert!(again.contains("mic=x") && again.contains("output=z") && again.contains("# my note"));
+        // An empty file gets just the four keys.
+        assert_eq!(merge_tuning("", t).lines().count(), 4);
+    }
+
+    #[test]
+    fn a_commented_out_tuning_line_is_kept_as_a_comment() {
+        let after = merge_tuning("# filter_blocks=60 was too slow", Tuning::default());
+        assert!(after.starts_with("# filter_blocks=60 was too slow\n"));
+        assert_eq!(Tuning::parse(&after), Tuning::default());
+    }
+
+    #[test]
+    fn suppression_keys_parse_back() {
+        for s in [Suppression::Stock, Suppression::Light, Suppression::Minimal, Suppression::Off] {
+            assert_eq!(Tuning::parse(&format!("suppression={}", s.key())).suppression, s);
+        }
+    }
 
     #[test]
     fn defaults_when_file_has_only_devices() {

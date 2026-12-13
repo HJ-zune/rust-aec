@@ -13,6 +13,7 @@ pub mod audio;
 pub mod bench;
 pub mod config;
 pub mod dsp;
+pub mod settings_menu;
 pub mod sync;
 pub mod wav;
 
