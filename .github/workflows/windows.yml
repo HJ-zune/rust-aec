@@ -6,10 +6,13 @@
 #
 # What it does:
 #   1. cargo test and a release build on a Windows runner.
-#   2. If the version in Cargo.toml has no tag yet, it packs the build into a
-#      zip and puts it on a DRAFT Release named after that version. Later
-#      runs for the same version replace the zip, so the draft always holds
-#      the newest build.
+#   2. If the version in Cargo.toml has no tag and no draft yet, it packs the
+#      build into a zip and puts it on a DRAFT Release named after that
+#      version. A draft that already exists is left exactly as it is: the
+#      owner may have tested that very zip. To rebuild a draft on purpose,
+#      start this workflow by hand.
+#      When a new draft is created, older drafts that were never published
+#      get "superseded" added to their titles. Nothing is deleted.
 #   3. Nothing is published and no tag is created here. The owner opens the
 #      draft, tries the zip, and clicks "Publish release". That click makes
 #      the tag. Once the tag exists this workflow only builds and tests.
@@ -104,9 +107,13 @@ jobs:
         run: |
           tag="${{ steps.version.outputs.tag }}"
           if gh release view "$tag" > /dev/null 2>&1; then
-            gh release upload "$tag" "$ASSET" "$ASSET.sha256" --clobber
-            gh release edit "$tag" --target "$GITHUB_SHA" --draft
-            echo "Draft release $tag updated with the build of $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+              gh release upload "$tag" "$ASSET" "$ASSET.sha256" --clobber
+              gh release edit "$tag" --target "$GITHUB_SHA" --draft
+              echo "Draft release $tag rebuilt by hand from $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "A draft for $tag already exists and was left as it is. Start this workflow by hand to rebuild it." >> "$GITHUB_STEP_SUMMARY"
+            fi
           else
             notes="docs/rust-aec/RELEASE_NOTES.md"
             if [ -f "$notes" ]; then
@@ -117,4 +124,9 @@ jobs:
                 --title "rust-aec $tag" --generate-notes
             fi
             echo "Draft release $tag created from $GITHUB_SHA. It is not public until published." >> "$GITHUB_STEP_SUMMARY"
+            # Older drafts that were never published are stale now. Nothing
+            # is deleted: their titles say so, and the owner decides.
+            for old in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name != \"$tag\") | .tag_name"); do
+              gh release edit "$old" --draft --title "rust-aec $old (superseded by $tag, do not publish)" || true
+            done
           fi
