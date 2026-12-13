@@ -18,6 +18,7 @@ use windows::core::{PCWSTR, PWSTR};
 
 use crate::audio::device::{self, DeviceInfo};
 use crate::autostart;
+use crate::calibrate_ui;
 use crate::config;
 use crate::engine::EngineCommand;
 use crate::settings_menu;
@@ -32,6 +33,7 @@ const ID_MIC_BASE: u32 = 1000;
 const ID_SPEAKER_BASE: u32 = 1100;
 const ID_OUTPUT_BASE: u32 = 1200;
 const ID_AUTOSTART: u32 = 2000;
+const ID_CALIBRATE: u32 = 2001;
 const ID_VB_CABLE: u32 = 3000;
 const ID_GITHUB: u32 = 3001;
 const ID_EXIT: u32 = 9999;
@@ -423,7 +425,16 @@ unsafe fn handle_right_click(hwnd: HWND) {
             insert_separator(advanced, pos);
             insert_setting(advanced, pos + 1, &settings.reset, false);
             insert_submenu(menu, 5, "Advanced", advanced);
-            insert_separator(menu, 6);
+
+            // The guided flow that tries every setting on this room.
+            let calibrate = settings_menu::Item {
+                id: ID_CALIBRATE,
+                label: "Calibrate for this room...".to_string(),
+                checked: false,
+                enabled: true,
+            };
+            insert_setting(menu, 6, &calibrate, false);
+            insert_separator(menu, 7);
         }
 
         // Autostart toggle.
@@ -443,7 +454,7 @@ unsafe fn handle_right_click(hwnd: HWND) {
                 cch: label.len() as u32 - 1,
                 ..Default::default()
             };
-            let _ = InsertMenuItemW(menu, 7, true, &mii);
+            let _ = InsertMenuItemW(menu, 8, true, &mii);
         }
 
         // Separator.
@@ -454,7 +465,7 @@ unsafe fn handle_right_click(hwnd: HWND) {
                 fType: MFT_SEPARATOR,
                 ..Default::default()
             };
-            let _ = InsertMenuItemW(menu, 8, true, &mii);
+            let _ = InsertMenuItemW(menu, 9, true, &mii);
         }
 
         // Help submenu.
@@ -493,7 +504,7 @@ unsafe fn handle_right_click(hwnd: HWND) {
                 cch: label.len() as u32 - 1,
                 ..Default::default()
             };
-            let _ = InsertMenuItemW(menu, 9, true, &mii);
+            let _ = InsertMenuItemW(menu, 10, true, &mii);
         }
 
         // Exit.
@@ -507,7 +518,7 @@ unsafe fn handle_right_click(hwnd: HWND) {
                 cch: label.len() as u32 - 1,
                 ..Default::default()
             };
-            let _ = InsertMenuItemW(menu, 10, true, &mii);
+            let _ = InsertMenuItemW(menu, 11, true, &mii);
         }
 
         drop(st);
@@ -575,6 +586,9 @@ unsafe fn handle_menu_command(id: u32) {
                 config::save_tuning(tuning);
                 let _ = ctx.cmd_tx.send(EngineCommand::ReloadTuning);
             }
+        } else if id == ID_CALIBRATE {
+            // Runs on its own thread; the tray stays usable meanwhile.
+            calibrate_ui::start(ctx.cmd_tx.clone());
         } else if id == ID_AUTOSTART {
             if autostart::is_autostart_enabled() {
                 let _ = autostart::disable_autostart();

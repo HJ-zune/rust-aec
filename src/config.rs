@@ -110,9 +110,15 @@ impl Suppression {
 const DEVICE_KEYS: [&str; 3] = ["mic", "speaker", "output"];
 const TUNING_KEYS: [&str; 4] = ["suppression", "reference", "filter_blocks", "mic_delay_ms"];
 
-fn config_path() -> Option<PathBuf> {
+/// The folder the executable is in: where the config file lives, and the
+/// calibration folder.
+pub fn exe_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    Some(exe.parent()?.join("rust-aec.cfg"))
+    Some(exe.parent()?.to_path_buf())
+}
+
+fn config_path() -> Option<PathBuf> {
+    Some(exe_dir()?.join("rust-aec.cfg"))
 }
 
 fn read_text() -> Option<String> {

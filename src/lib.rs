@@ -21,6 +21,8 @@ pub mod wav;
 #[cfg(windows)]
 pub mod autostart;
 #[cfg(windows)]
+pub mod calibrate_ui;
+#[cfg(windows)]
 pub mod engine;
 #[cfg(windows)]
 pub mod tray;

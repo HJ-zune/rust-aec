@@ -38,6 +38,54 @@ pub const VOICE_SECONDS: f64 = 20.0;
 const MIN_MUSIC_S: f64 = 15.0;
 const MIN_VOICE_S: f64 = 5.0;
 
+/// Folder next to the executable that holds the last calibration: the four
+/// WAV files of the two takes and `report.txt`.
+pub const FOLDER: &str = "calibration";
+pub const REPORT_FILE: &str = "report.txt";
+
+/// The words of the guided flow. Kept here, away from the Win32 code that
+/// shows them, so they are read and checked like any other text.
+pub mod text {
+    pub const TITLE: &str = "rust-aec: Calibrate";
+
+    pub const STEP_MUSIC: &str = "\
+Step 1 of 2: music
+
+Play the music you usually play, at your usual volume, and stay quiet.
+
+Press OK and keep it playing for 40 seconds. The next message appears when the recording is done.
+
+Calibrate records your speakers and your microphone to find the best settings for this room. The recordings stay on this computer, in the \"calibration\" folder next to rust-aec.";
+
+    pub const STEP_VOICE: &str = "\
+Step 2 of 2: your voice
+
+Pause the music so the speakers are silent.
+
+Press OK, then talk for 20 seconds in your usual voice, from where you usually sit. Read anything aloud.";
+
+    pub const WORKING: &str = "\
+Both recordings are done. You can play your music again.
+
+rust-aec is now trying 30 settings on them. This takes up to a minute. The result appears in a new message.";
+
+    pub const APPLY_QUESTION: &str = "Use the best setting now?";
+
+    pub const KEPT: &str = "The settings were left as they are.";
+
+    pub const SAVED_NOTE: &str = "The full table is in calibration\\report.txt next to rust-aec.";
+
+    pub const ALREADY_RUNNING: &str = "A calibration is already running.";
+
+    /// Shown when a recording could not be made.
+    pub fn failed(reason: &str) -> String {
+        format!(
+            "Calibrate could not finish: {reason}.\n\nCheck that a microphone and speakers are selected in the \
+             rust-aec menu, then try again."
+        )
+    }
+}
+
 /// One recording of what the live engine saw.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Take {
@@ -990,6 +1038,16 @@ mod tests {
             assert!(report.contains(needle), "report lacks '{needle}'");
         }
         assert!(outcome.summary().lines().count() <= 8);
+    }
+
+    #[test]
+    fn the_guided_flow_says_what_the_code_does() {
+        // The two steps name the seconds the engine is asked to record.
+        assert!(text::STEP_MUSIC.contains(&format!("{MUSIC_SECONDS:.0} seconds")));
+        assert!(text::STEP_VOICE.contains(&format!("{VOICE_SECONDS:.0} seconds")));
+        assert!(text::WORKING.contains(&format!("{} settings", candidates(Tuning::default()).len())));
+        assert!(text::STEP_MUSIC.contains(FOLDER) && text::SAVED_NOTE.contains(REPORT_FILE));
+        assert!(text::failed("no audio arrived").starts_with("Calibrate could not finish: no audio arrived."));
     }
 
     #[test]
