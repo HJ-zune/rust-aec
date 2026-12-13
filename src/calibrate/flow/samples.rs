@@ -113,23 +113,24 @@ fn measured(t: Tuning, removed_db: f64, kept_db: f64, dropped: f64) -> Measured 
     }
 }
 
-/// A result like one from a real room. `current` is the setting in use.
+/// A made-up result, in the shape of a real one. `current` is the setting
+/// in use. The figures are invented: nobody's room is in here.
 pub fn outcome(current: Tuning) -> Outcome {
-    let best_tuning = tuning(Suppression::Light, 40, true);
+    let best_tuning = tuning(Suppression::Light, 100, false);
     let mut all = vec![
-        measured(best_tuning, 16.9, -0.5, 0.01),
-        measured(tuning(Suppression::Minimal, 40, true), 14.0, -0.4, 0.0),
-        measured(tuning(Suppression::Light, 60, false), 7.5, -0.2, 0.0),
-        measured(tuning(Suppression::Stock, 60, false), 14.2, -2.7, 0.14),
+        measured(best_tuning, 21.0, -0.5, 0.01),
+        measured(tuning(Suppression::Minimal, 100, false), 18.0, -0.4, 0.0),
+        measured(tuning(Suppression::Light, 60, false), 12.0, -0.2, 0.0),
+        measured(tuning(Suppression::Stock, 60, false), 19.0, -2.7, 0.14),
     ];
     if !all.iter().any(|m| m.tuning == current) {
-        all.push(measured(current, 7.0, -0.2, 0.0));
+        all.push(measured(current, 11.0, -0.2, 0.0));
     }
     let ranked = rank(&all);
     let find = |t: Tuning| ranked.iter().find(|r| r.measured.tuning == t).copied();
     let best: Ranked = find(best_tuning).unwrap_or(ranked[0]);
     Outcome {
-        levels: Levels { music_dbfs: -14.0, echo_dbfs: -30.0, voice_dbfs: -29.0, quiet_dbfs: Some(-57.0), mic_peak: 0.4 },
+        levels: Levels { music_dbfs: -18.0, echo_dbfs: -35.0, voice_dbfs: -30.0, quiet_dbfs: Some(-60.0), mic_peak: 0.4 },
         timing: None,
         current: find(current),
         best,
