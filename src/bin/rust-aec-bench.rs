@@ -9,6 +9,7 @@ use std::process::ExitCode;
 use anyhow::{Result, bail};
 use rust_aec::bench::offline::{self, cli};
 use rust_aec::bench::sweep;
+use rust_aec::calibrate;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -35,6 +36,7 @@ fn dispatch(args: &[String]) -> Result<()> {
         Some("run") => cmd_run(&args[1..]),
         Some("sweep") => cmd_sweep(&args[1..]),
         Some("make") => cmd_make(&args[1..]),
+        Some("calibrate") => cmd_calibrate(&args[1..]),
         Some(other) => bail!("unknown subcommand '{other}'"),
     }
 }
@@ -96,6 +98,29 @@ fn cmd_make(args: &[String]) -> Result<()> {
     println!("{}\n{}", def.title, def.note);
     for file in files {
         println!("  {}", file.display());
+    }
+    Ok(())
+}
+
+/// `calibrate`: the tray's Calibrate analysis, run on the WAV files of a
+/// calibration folder.
+fn cmd_calibrate(args: &[String]) -> Result<()> {
+    if wants_help(args) {
+        print!("{}", cli::USAGE);
+        return Ok(());
+    }
+    let parsed = calibrate::parse_cli_args(args)?;
+    let (music, voice) = calibrate::load_takes(&parsed.dir)?;
+    let opts = calibrate::Options { current: parsed.current, threads: parsed.threads };
+    let outcome = calibrate::analyse(&music, &voice, &opts, &|done, total| {
+        if done % 5 == 0 || done == total {
+            eprintln!("  {done} of {total} settings");
+        }
+    })?;
+    let report = outcome.report();
+    print!("{report}");
+    if let Some(path) = &parsed.report {
+        std::fs::write(path, &report)?;
     }
     Ok(())
 }

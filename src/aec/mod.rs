@@ -143,6 +143,14 @@ impl AecProcessor {
         self.aligner.backlog_frames() * 1000 / SAMPLE_RATE
     }
 
+    /// The reference frame the canceller was given in the last `process`
+    /// call: interleaved stereo, after alignment. Calibrate records this
+    /// next to the microphone frame, so a recording holds exactly what the
+    /// canceller saw.
+    pub fn last_reference_frame(&self) -> &[f32] {
+        &self.ref_frame
+    }
+
     /// Single-sample drift corrections and hard resyncs applied so far.
     pub fn alignment_stats(&self) -> (u64, u64) {
         (self.aligner.corrections(), self.aligner.resyncs())

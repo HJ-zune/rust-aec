@@ -19,6 +19,7 @@ Usage:
   rust-aec-bench sweep [--out <BENCH.md>] [--csv <file.csv>] [--scenes all|synthetic|private]
                        [--threads N] [--quick]
   rust-aec-bench make --out-dir <dir> [--scene <name>]
+  rust-aec-bench calibrate --dir <folder> [--report <file.txt>] [--threads N] [tuning flags]
   rust-aec-bench --help
 
 Commands:
@@ -35,6 +36,9 @@ Commands:
          mic.wav, echo.wav, voice.wav, noise.wav. Scene names: synthetic,
          synthetic-mono, synthetic-pink, synthetic-loud, synthetic-moves, private,
          private-pink, private-loud, private-moves.
+  calibrate  Run the tray's Calibrate analysis on a calibration folder (the four
+         WAV files rust-aec saves there): score every setting on those takes and
+         print the report. The tuning flags name the setting to report as in use.
 
 Tuning flags (defaults are the live defaults):
   --filter-blocks N                       echo filter length, 4 ms per block

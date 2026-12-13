@@ -171,6 +171,19 @@ pub fn process_with(
     reference_stereo: &[f32],
     mic: &[f32],
 ) -> Result<(Vec<f32>, Stats)> {
+    process_tapped(aec, reference_stereo, mic, &mut |_, _| {})
+}
+
+/// `process_with`, calling `tap` after every frame with the reference frame
+/// the canceller was given (interleaved stereo, after alignment) and the
+/// microphone frame. This is the same pair the live engine records for
+/// calibrate, so a test can make a "live" recording without a device.
+pub fn process_tapped(
+    aec: &mut AecProcessor,
+    reference_stereo: &[f32],
+    mic: &[f32],
+    tap: &mut dyn FnMut(&[f32], &[f32]),
+) -> Result<(Vec<f32>, Stats)> {
     if reference_stereo.len() % REF_CHANNELS != 0 {
         bail!("the reference must be interleaved stereo (an even number of samples)");
     }
@@ -203,6 +216,7 @@ pub fn process_with(
         // Engine thread.
         copy_padded(mic, f * FRAME_SIZE, &mut mic_frame);
         aec.process(&mic_frame, &mut ref_cons, &mut out_prod, &mut out_frame);
+        tap(aec.last_reference_frame(), &mic_frame);
 
         // Render thread: a steady device takes exactly one frame and leaves
         // the cushion queued. Any other level means the output was trimmed.

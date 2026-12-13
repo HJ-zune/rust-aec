@@ -11,6 +11,7 @@ pub mod aec;
 pub mod align;
 pub mod audio;
 pub mod bench;
+pub mod calibrate;
 pub mod config;
 pub mod dsp;
 pub mod settings_menu;

@@ -95,6 +95,26 @@ fn filter_label(blocks: usize) -> String {
     format!("{} ms of room ({} blocks)", blocks * 4, blocks)
 }
 
+/// The everyday name of a suppression level, as "Music removal" shows it.
+pub fn simple_name(s: Suppression) -> &'static str {
+    match s {
+        Suppression::Minimal => "Cleanest voice",
+        Suppression::Light => "Balanced",
+        Suppression::Stock => "Least music",
+        Suppression::Off => "Suppression off",
+    }
+}
+
+/// A tuning in the words of the menus: "Balanced, filter 240 ms, mono".
+pub fn describe(t: Tuning) -> String {
+    format!(
+        "{}, filter {} ms, {}",
+        simple_name(t.suppression),
+        t.filter_blocks * 4,
+        if t.stereo_reference { "stereo" } else { "mono" }
+    )
+}
+
 /// Build the menus for the tuning in use.
 pub fn build(t: Tuning) -> SettingsMenu {
     let d = Tuning::default();
