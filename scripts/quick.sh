@@ -2,7 +2,7 @@
 # QUICK check (brief section 3): run before every merge to the work branch.
 #   1. cargo test for the platform-neutral code
 #   2. the item's own scripted check, if one is passed as arguments
-#   3. a scan that no private audio, secret or workflow file is staged or tracked
+#   3. a scan that no private audio, secret or unexpected workflow file is staged or tracked
 # Usage: scripts/quick.sh [item check command ...]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -34,9 +34,10 @@ fi
 if echo "$files" | grep -Ei '\.(wav|flac|mp3|ogg|m4a|aiff?|mdat|frd)$' | grep -Ev '^testdata/synthetic/' ; then
     echo "FAIL: audio or measurement file outside testdata/synthetic/"; fail=1
 fi
-# GitHub Actions stay off.
-if echo "$files" | grep -E '^\.github/workflows/' ; then
-    echo "FAIL: a workflow file is staged or tracked"; fail=1
+# One workflow is allowed (owner's decision, 2026-12-13): the Windows build
+# and draft release. Any other workflow file is refused.
+if echo "$files" | grep -E '^\.github/workflows/' | grep -Ev '^\.github/workflows/windows\.yml$' ; then
+    echo "FAIL: a workflow file other than .github/workflows/windows.yml is staged or tracked"; fail=1
 fi
 # Obvious secrets in staged text.
 if git diff --cached -U0 | grep -E '^\+' | grep -Ei '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{12,})' ; then

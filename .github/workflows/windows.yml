@@ -1,0 +1,117 @@
+# Build and test on Windows, and keep a draft Release ready for the owner.
+#
+# Runs only when something that affects the Windows build changes (the
+# Windows-only sources, the manifest, this file), or when started by hand
+# from the Actions tab. Ordinary pushes of docs and bench code do not run it.
+#
+# What it does:
+#   1. cargo test and a release build on a Windows runner.
+#   2. If the version in Cargo.toml has no tag yet, it packs the build into a
+#      zip and puts it on a DRAFT Release named after that version. Later
+#      runs for the same version replace the zip, so the draft always holds
+#      the newest build.
+#   3. Nothing is published and no tag is created here. The owner opens the
+#      draft, tries the zip, and clicks "Publish release". That click makes
+#      the tag. Once the tag exists this workflow only builds and tests.
+#
+# Free on a public repository (standard runners).
+
+name: windows
+
+on:
+  push:
+    branches: [bench-calibrate, far-field-tuning]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - build.rs
+      - resources/**
+      - src/main.rs
+      - src/tray.rs
+      - src/engine.rs
+      - src/autostart.rs
+      - src/audio/**
+      - .github/workflows/windows.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One run at a time per branch; a newer push replaces a run still waiting.
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: Test
+        shell: bash
+        run: cargo test --locked
+
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          tag="v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "Version $version is already published (tag $tag exists): build and test only." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Package
+        if: steps.version.outputs.published == 'false'
+        shell: pwsh
+        run: |
+          $name = "rust-aec-${{ steps.version.outputs.tag }}-windows-x64"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item target/release/rust-aec.exe, target/release/rust-aec-bench.exe, README.md, LICENSE $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+          $hash = (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Out-File "$name.zip.sha256" -Encoding ascii
+          "ASSET=$name.zip" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Draft release
+        if: steps.version.outputs.published == 'false'
+        shell: bash
+        run: |
+          tag="${{ steps.version.outputs.tag }}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$ASSET" "$ASSET.sha256" --clobber
+            gh release edit "$tag" --target "$GITHUB_SHA" --draft
+            echo "Draft release $tag updated with the build of $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+          else
+            notes="docs/rust-aec/RELEASE_NOTES.md"
+            if [ -f "$notes" ]; then
+              gh release create "$tag" "$ASSET" "$ASSET.sha256" --draft --target "$GITHUB_SHA" \
+                --title "rust-aec $tag" --notes-file "$notes"
+            else
+              gh release create "$tag" "$ASSET" "$ASSET.sha256" --draft --target "$GITHUB_SHA" \
+                --title "rust-aec $tag" --generate-notes
+            fi
+            echo "Draft release $tag created from $GITHUB_SHA. It is not public until published." >> "$GITHUB_STEP_SUMMARY"
+          fi
