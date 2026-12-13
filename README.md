@@ -175,4 +175,5 @@ the audio pipeline. The canceller is [sonora](https://crates.io/crates/sonora), 
 WebRTC's AEC3. This fork adds the settings for distant microphones, the bench, the tray settings
 and Calibrate.
 
-MIT licence: see [LICENSE](LICENSE).
+MIT licence: see [LICENSE](LICENSE). sonora is BSD-3-Clause; its notice and those of the other
+libraries inside the programs are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

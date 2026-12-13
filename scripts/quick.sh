@@ -43,6 +43,14 @@ fi
 if echo "$files" | grep -E '^\.github/workflows/' | grep -Ev '^\.github/workflows/windows\.yml$' ; then
     echo "FAIL: a workflow file other than .github/workflows/windows.yml is staged or tracked"; fail=1
 fi
+# The notices file names the libraries inside the programs with their
+# versions: a dependency update must update it too.
+while IFS='|' read -r _ name version _; do
+    name=$(echo "$name" | tr -d ' `'); version=$(echo "$version" | tr -d ' ')
+    if ! grep -A1 "^name = \"$name\"$" Cargo.lock | grep -q "^version = \"$version\"$"; then
+        echo "FAIL: THIRD-PARTY-NOTICES.md lists $name $version, which is not in Cargo.lock"; fail=1
+    fi
+done < <(grep -E '^\| `[a-z0-9_-]+` \| [0-9]' THIRD-PARTY-NOTICES.md)
 # Obvious secrets in staged text.
 if git diff --cached -U0 | grep -E '^\+' | grep -Ei '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(api[_-]?key|secret|password|token)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{12,})' ; then
     echo "FAIL: something that looks like a secret is staged"; fail=1
