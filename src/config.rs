@@ -8,7 +8,7 @@
 // edited by hand, then restart rust-aec):
 //   suppression=stock|light|minimal|off   default light
 //   reference=mono|stereo                 default mono
-//   filter_blocks=<13..150>               default 25 (4 ms of room per block)
+//   filter_blocks=<13..150>               default 60 (4 ms of room per block)
 //   mic_delay_ms=<0..100>                 default 40
 
 use std::collections::HashMap;
@@ -55,7 +55,10 @@ impl Default for Tuning {
         Self {
             suppression: Suppression::Light,
             stereo_reference: false,
-            filter_blocks: 25,
+            // 240 ms of room. Was 25 until v0.5.0: in the bench 60 blocks never
+            // removed less than 25 and removed far more on steady sound, and
+            // the owner preferred it by ear on his own setup.
+            filter_blocks: 60,
             mic_delay_ms: 40,
         }
     }

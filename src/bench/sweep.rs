@@ -52,7 +52,7 @@ pub struct Row {
 
 pub const GROUP_BASELINE: &str = "Nothing to cancel with (silent reference)";
 pub const GROUP_GRID: &str = "Filter length and suppression (mic delay 40 ms, mono reference)";
-pub const GROUP_DELAY: &str = "Microphone delay (25 blocks, light suppression, mono reference)";
+pub const GROUP_DELAY: &str = "Microphone delay (default filter length and suppression, mono reference)";
 pub const GROUP_STEREO: &str = "Stereo reference (light suppression, mic delay 40 ms)";
 
 /// Filter lengths of the full sweep, in blocks of 4 ms.

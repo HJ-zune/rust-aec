@@ -232,7 +232,7 @@ mod tests {
         let labels: Vec<&str> = m.advanced.iter().map(|g| g.label.as_str()).collect();
         assert_eq!(
             labels,
-            ["Suppression: Light", "Filter length: 100 ms", "Reference: Mono", "Microphone delay: 40 ms"]
+            ["Suppression: Light", "Filter length: 240 ms", "Reference: Mono", "Microphone delay: 40 ms"]
         );
     }
 
@@ -280,8 +280,8 @@ mod tests {
     fn a_click_changes_only_its_own_key() {
         let t = Tuning::default();
         let m = build(t);
-        let filter_60 = m.advanced[1].items.iter().find(|i| i.label.starts_with("240 ms")).unwrap();
-        assert_eq!(apply(filter_60.id, t), Some(Tuning { filter_blocks: 60, ..t }));
+        let filter_100 = m.advanced[1].items.iter().find(|i| i.label.starts_with("400 ms")).unwrap();
+        assert_eq!(apply(filter_100.id, t), Some(Tuning { filter_blocks: 100, ..t }));
         let cleanest = &m.simple.items[0];
         assert_eq!(cleanest.label, "Cleanest voice");
         assert_eq!(apply(cleanest.id, t), Some(Tuning { suppression: Suppression::Minimal, ..t }));

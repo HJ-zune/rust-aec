@@ -407,7 +407,7 @@ mod tests {
             "r.wav: 44100 Hz, 1 ch, resampled to 48000 Hz: 24000 frames (0.500 s)",
             "m.wav: 48000 Hz, 2 ch: 48000 frames (1.000 s)",
             "shorter than the microphone",
-            "filter_blocks=25 (100 ms)  suppression=light  mic_delay_ms=40  reference=mono",
+            "filter_blocks=60 (240 ms)  suppression=light  mic_delay_ms=40  reference=mono",
             "o.wav: 48000 Hz, mono, 32-bit float, 48000 frames",
             "2830 samples (59.0 ms)",
             "at D +20 ms",
