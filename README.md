@@ -24,7 +24,7 @@ Speaker Output ──► [reference] ──┘        │
 ## Requirements
 
 - Windows 10/11
-- Rust toolchain (`cargo`)
+- Rust toolchain (`cargo`), only if you build from source
 - A virtual audio cable driver (see [Setup](#setup))
 
 ## Setup
@@ -37,20 +37,23 @@ It creates two Windows audio devices:
 - **CABLE Input** — a virtual speaker (rust-aec writes clean audio here)
 - **CABLE Output** — a virtual microphone (your apps read from here)
 
-### 2. Build
+### 2. Get rust-aec
 
-```sh
-cargo build --release
-```
+Download the latest zip from the [Releases page](https://github.com/HJ-zune/rust-aec/releases), unzip it
+anywhere, and keep the files together. No installer and no Rust toolchain needed.
+
+Windows may show "Windows protected your PC" the first time, because the exe is not signed. Choose
+**More info**, then **Run anyway**.
+
+To build it yourself instead: `cargo build --release` (the exe lands in `target/release/`).
 
 ### 3. Run
 
-```sh
-# Normal mode — runs as a tray icon, no console window
-cargo run --release
+Double-click `rust-aec.exe`. It runs as a tray icon with no window.
 
+```sh
 # Verbose mode — opens a dedicated console window with diagnostics
-cargo run --release -- --verbose
+rust-aec.exe --verbose
 ```
 
 The program starts immediately even if no devices are detected (e.g. when launched at startup before audio drivers are ready, or via Remote Desktop). It waits silently and starts the AEC pipeline automatically when all required devices become available — on session unlock or physical console login.
@@ -111,10 +114,12 @@ The application runs in the Windows notification area (system tray). Right-click
 - **Microphone** — Select which capture device to use (radio-button selection; shows "No devices found" if none are active)
 - **Speaker (Loopback)** — Select which render device to capture system audio from
 - **Output (Cable)** — Select which render device to write clean audio to (typically CABLE Input)
+- **Music removal** — How hard leftover music is cut: *Cleanest voice*, *Balanced*, or *Least music* (which can cut quiet speech). The menu title shows the choice in use
+- **Advanced** — The four tuning settings one by one (suppression, filter length, mono or stereo reference, microphone delay) and *Reset to defaults*. See [Far-field tuning](#far-field-tuning-speakers--distant-microphone)
 - **Start with Windows** — Toggle automatic startup (adds/removes a registry entry in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`)
 - **Exit** — Stop the AEC engine and quit
 
-Device changes take effect immediately — the audio pipeline restarts with the new device. Device lists are refreshed each time the menu is opened. **Selections are saved to `rust-aec.cfg`** next to the executable and restored on the next launch.
+Device and settings changes take effect immediately — the audio pipeline restarts with the new choice. Device lists are refreshed each time the menu is opened. **Selections are saved to `rust-aec.cfg`** next to the executable and restored on the next launch.
 
 ### Remote Desktop & Startup Behaviour
 
@@ -204,8 +209,11 @@ your voice can be 10-20 dB *quieter* than the echo at the microphone, and the
 stock suppressor then gates the talker along with the music. This fork changes
 the defaults for that situation and makes them adjustable.
 
-Add any of these lines to `rust-aec.cfg` (next to the executable) and restart
-rust-aec. They survive device changes made from the tray menu.
+Set them from the tray menu (**Music removal** for the suppression level,
+**Advanced** for all four): a click applies at once and is saved. They are
+stored as lines in `rust-aec.cfg` (next to the executable), which can also be
+edited by hand, followed by a restart. They survive device changes made from
+the tray menu.
 
 | Key | Values | Default | What it does |
 |---|---|---|---|

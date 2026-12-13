@@ -30,6 +30,10 @@ Engine thread:     AEC processing loop (src/engine.rs)
 | `src/engine.rs` | `AudioEngine` — AEC processing loop, `RefPipeline`/`MicCapture` lifecycle, `EngineCommand` handling |
 | `src/audio/session_monitor.rs` | COM callback session monitor — detects recording sessions via `IAudioSessionNotification`/`IAudioSessionEvents`, sends `Resume`/`Pause` to engine |
 | `src/tray.rs` | Win32 system tray icon, context menus, `TrayState` shared with engine |
+| `src/settings_menu.rs` | What the tray's settings menus show ("Music removal", "Advanced") and what a click does. Platform-neutral and unit-tested; `tray.rs` only draws it |
+| `src/config.rs` | `rust-aec.cfg`: device selections and the tuning keys (`Tuning`), read and written |
+| `src/lib.rs` | Library root. Platform-neutral modules build on any OS; engine, tray, autostart and the WASAPI modules are `cfg(windows)` |
+| `src/bench/` | Offline bench: `offline` (run WAVs through the live per-frame pipeline), `meter`, `room`, `sweep`. Binary: `src/bin/rust-aec-bench.rs` |
 | `src/autostart.rs` | Registry-based Windows autostart (`HKCU\...\Run`) |
 | `src/audio/device.rs` | WASAPI device enumeration, substring matching, virtual cable detection |
 | `src/audio/capture.rs` | Mic capture thread (shared mode, event-driven, 10ms buffer) |
@@ -62,6 +66,7 @@ Install [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) (free). It creates
 - **GUI subsystem (`#![windows_subsystem = "windows"]`)**: No console window on startup. With `--verbose`, allocates a dedicated console window via `AllocConsole()`. This gives reliable Ctrl+C support. Note: `AttachConsole(ATTACH_PARENT_PROCESS)` was attempted but GUI subsystem processes do not receive `CTRL_C_EVENT` even after attaching, so a dedicated window is the only reliable approach.
 - **No tray crate**: Uses Win32 API directly (Shell_NotifyIconW, CreatePopupMenu, etc.) via the `windows` crate to avoid extra dependencies.
 - **Cable filtering**: When auto-selecting a microphone, devices with "cable" in the name are skipped to avoid selecting a virtual cable as input.
+- **Settings from the tray**: A click in "Music removal" or "Advanced" writes the tuning keys to `rust-aec.cfg` (`config::save_tuning`) and sends `EngineCommand::ReloadTuning`. The engine drops its `AecProcessor` and restarts mic capture; `AecProcessor::new()` reads the tuning from the file when it is rebuilt.
 - **Device hot-swap**: When the user changes a device via the tray menu, the entire audio pipeline is torn down and rebuilt. Mic-device changes also reset the warm AEC state so the next resume cannot reuse filters adapted to the previous microphone. The AEC re-adapts in ~1-2 seconds.
 - **Shared state**: `TrayState` (device lists + current selections) is protected by `Arc<Mutex<>>`, accessed by both the tray (for menu building) and the engine (for device IDs).
 - **On-demand pipeline**: The reference pipeline is started on demand and may stay alive while idle so pause/resume cycles do not repeatedly churn long-lived allocations. `MicCapture` is still stopped whenever all external recording sessions end, which keeps the real microphone handle (and the in-use indicator) released while idle.

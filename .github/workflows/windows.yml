@@ -20,7 +20,10 @@ name: windows
 
 on:
   push:
-    branches: [bench-calibrate, far-field-tuning]
+    # The work branch only: releases are cut from its release commits. The
+    # default branch is moved to a release afterwards, which must not build
+    # the same commit a second time.
+    branches: [bench-calibrate]
     paths:
       - Cargo.toml
       - Cargo.lock
@@ -50,7 +53,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       CARGO_TERM_COLOR: never
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Toolchain
         shell: bash
