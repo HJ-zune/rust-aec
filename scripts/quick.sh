@@ -1,23 +1,27 @@
 #!/usr/bin/env bash
 # QUICK check (brief section 3): run before every merge to the work branch.
 #   1. cargo test for the platform-neutral code
-#   2. the item's own scripted check, if one is passed as arguments
-#   3. a scan that no private audio, secret or unexpected workflow file is staged or tracked
+#   2. a type-check of the Windows-only code (scripts/wincheck.sh), where it can run
+#   3. the item's own scripted check, if one is passed as arguments
+#   4. a scan that no private audio, secret or unexpected workflow file is staged or tracked
 # Usage: scripts/quick.sh [item check command ...]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-echo "== QUICK 1/3: cargo test --locked"
+echo "== QUICK 1/4: cargo test --locked"
 cargo test --locked
 
+echo "== QUICK 2/4: Windows-only code type-check"
+scripts/wincheck.sh || { code=$?; [ "$code" -eq 3 ] || exit "$code"; }
+
 if [ "$#" -gt 0 ]; then
-    echo "== QUICK 2/3: item check: $*"
+    echo "== QUICK 3/4: item check: $*"
     "$@"
 else
-    echo "== QUICK 2/3: no item check given"
+    echo "== QUICK 3/4: no item check given"
 fi
 
-echo "== QUICK 3/3: privacy and policy scan"
+echo "== QUICK 4/4: privacy and policy scan"
 fail=0
 # Everything git would commit or already tracks.
 files=$( { git diff --cached --name-only --diff-filter=ACMR; git ls-files; } | sort -u)
