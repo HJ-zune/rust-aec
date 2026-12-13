@@ -67,7 +67,7 @@ Press OK, then talk for 20 seconds in your usual voice, from where you usually s
     pub const WORKING: &str = "\
 Both recordings are done. You can play your music again.
 
-rust-aec is now trying 30 settings on them. This takes up to a minute. The result appears in a new message.";
+rust-aec is now trying 30 settings on them, which takes up to a minute. Press OK: the result appears in a new message when it is ready.";
 
     pub const APPLY_QUESTION: &str = "Use the best setting now?";
 

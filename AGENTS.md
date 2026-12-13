@@ -31,6 +31,8 @@ Engine thread:     AEC processing loop (src/engine.rs)
 | `src/audio/session_monitor.rs` | COM callback session monitor — detects recording sessions via `IAudioSessionNotification`/`IAudioSessionEvents`, sends `Resume`/`Pause` to engine |
 | `src/tray.rs` | Win32 system tray icon, context menus, `TrayState` shared with engine |
 | `src/settings_menu.rs` | What the tray's settings menus show ("Music removal", "Advanced") and what a click does. Platform-neutral and unit-tested; `tray.rs` only draws it |
+| `src/calibrate.rs` | Calibrate, platform-neutral: `Recorder` (what the canceller is given), scene from a music take and a voice take, scoring of every candidate setting, the pick and its rule, the report, the dialog texts |
+| `src/calibrate_ui.rs` | Calibrate's guided flow on Windows: message boxes, `EngineCommand::Record`, saving the takes and the report next to the exe |
 | `src/config.rs` | `rust-aec.cfg`: device selections and the tuning keys (`Tuning`), read and written |
 | `src/lib.rs` | Library root. Platform-neutral modules build on any OS; engine, tray, autostart and the WASAPI modules are `cfg(windows)` |
 | `src/bench/` | Offline bench: `offline` (run WAVs through the live per-frame pipeline), `meter`, `room`, `sweep`. Binary: `src/bin/rust-aec-bench.rs` |
@@ -67,6 +69,7 @@ Install [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) (free). It creates
 - **No tray crate**: Uses Win32 API directly (Shell_NotifyIconW, CreatePopupMenu, etc.) via the `windows` crate to avoid extra dependencies.
 - **Cable filtering**: When auto-selecting a microphone, devices with "cable" in the name are skipped to avoid selecting a virtual cable as input.
 - **Settings from the tray**: A click in "Music removal" or "Advanced" writes the tuning keys to `rust-aec.cfg` (`config::save_tuning`) and sends `EngineCommand::ReloadTuning`. The engine drops its `AecProcessor` and restarts mic capture; `AecProcessor::new()` reads the tuning from the file when it is rebuilt.
+- **Calibrate**: `EngineCommand::Record` makes the engine collect `AecProcessor::last_reference_frame()` and the microphone frame for N seconds. If the engine was paused it opens the microphone for the recording and pauses again afterwards; a `Pause` from the session monitor during a recording is deferred. The analysis replays the takes through `bench::offline` with the reference moved 20 ms earlier (the aligner's cushion is applied again offline); a test checks the replay equals the live output sample for sample.
 - **Device hot-swap**: When the user changes a device via the tray menu, the entire audio pipeline is torn down and rebuilt. Mic-device changes also reset the warm AEC state so the next resume cannot reuse filters adapted to the previous microphone. The AEC re-adapts in ~1-2 seconds.
 - **Shared state**: `TrayState` (device lists + current selections) is protected by `Arc<Mutex<>>`, accessed by both the tray (for menu building) and the engine (for device IDs).
 - **On-demand pipeline**: The reference pipeline is started on demand and may stay alive while idle so pause/resume cycles do not repeatedly churn long-lived allocations. `MicCapture` is still stopped whenever all external recording sessions end, which keeps the real microphone handle (and the in-use indicator) released while idle.
