@@ -13,8 +13,9 @@
 // per-frame pipeline as the live engine, the meter scores each run, and one
 // setting is picked by a rule that is printed with the result.
 //
-// Everything here is platform-neutral. The live engine only fills a
-// `Recorder`; `rust-aec-bench calibrate` runs the same analysis on files.
+// Everything here is platform-neutral. The live engine only hands over its
+// audio (`tap`); the window's behaviour is in `flow` and its looks in
+// `screen`. `rust-aec-bench calibrate` runs the same analysis on files.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -43,48 +44,12 @@ const MIN_VOICE_S: f64 = 5.0;
 pub const FOLDER: &str = "calibration";
 pub const REPORT_FILE: &str = "report.txt";
 
-/// The words of the guided flow. Kept here, away from the Win32 code that
-/// shows them, so they are read and checked like any other text.
-pub mod text {
-    pub const TITLE: &str = "rust-aec: Calibrate";
+/// Title of the Calibrate window.
+pub const WINDOW_TITLE: &str = "Calibrate rust-aec";
 
-    pub const STEP_MUSIC: &str = "\
-Step 1 of 2: music
-
-Play the music you usually play, at your usual volume, and stay quiet.
-
-Press OK and keep it playing for 40 seconds. The next message appears when the recording is done.
-
-Calibrate records your speakers and your microphone to find the best settings for this room. The recordings stay on this computer, in the \"calibration\" folder next to rust-aec.";
-
-    pub const STEP_VOICE: &str = "\
-Step 2 of 2: your voice
-
-Pause the music so the speakers are silent.
-
-Press OK, then talk for 20 seconds in your usual voice, from where you usually sit. Read anything aloud.";
-
-    pub const WORKING: &str = "\
-Both recordings are done. You can play your music again.
-
-rust-aec is now trying 30 settings on them, which takes up to a minute. Press OK: the result appears in a new message when it is ready.";
-
-    pub const APPLY_QUESTION: &str = "Use the best setting now?";
-
-    pub const KEPT: &str = "The settings were left as they are.";
-
-    pub const SAVED_NOTE: &str = "The full table is in calibration\\report.txt next to rust-aec.";
-
-    pub const ALREADY_RUNNING: &str = "A calibration is already running.";
-
-    /// Shown when a recording could not be made.
-    pub fn failed(reason: &str) -> String {
-        format!(
-            "Calibrate could not finish: {reason}.\n\nCheck that a microphone and speakers are selected in the \
-             rust-aec menu, then try again."
-        )
-    }
-}
+pub mod flow;
+pub mod screen;
+pub mod tap;
 
 /// One recording of what the live engine saw.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -226,6 +191,13 @@ impl Measured {
     pub fn around_speech_db(&self) -> Option<f64> {
         self.gap_db.or(self.talk_db)
     }
+
+    /// Music removed as one figure: the mean of nobody talking and around
+    /// speech (rule 1).
+    pub fn removed_db(&self) -> Option<f64> {
+        let parts: Vec<f64> = [self.music_db, self.around_speech_db()].into_iter().flatten().collect();
+        (!parts.is_empty()).then(|| parts.iter().sum::<f64>() / parts.len() as f64)
+    }
 }
 
 /// A measured setting with its verdict.
@@ -292,10 +264,10 @@ pub fn rank(measured: &[Measured]) -> Vec<Ranked> {
             };
             let dull_db = m.voice_kept_high_db.map_or(0.0, |k| (best_high - k).max(0.0));
             let voice_cost_db = cut_points + dull_db;
-            let parts: Vec<f64> = [m.music_db, m.around_speech_db()].into_iter().flatten().collect();
-            let score = (!parts.is_empty() && voice_cost_db.is_finite()).then(|| {
-                parts.iter().sum::<f64>() / parts.len() as f64 - voice_cost_db - m.pumping_db.unwrap_or(0.0).max(0.0)
-            });
+            let score = m
+                .removed_db()
+                .filter(|_| voice_cost_db.is_finite())
+                .map(|removed| removed - voice_cost_db - m.pumping_db.unwrap_or(0.0).max(0.0));
             let voice_ok = cut_points <= DROPPED_LIMIT * 100.0 && dull_db <= DULL_LIMIT_DB;
             Ranked { measured: *m, voice_ok, voice_cost_db, score }
         })
@@ -624,11 +596,26 @@ impl Outcome {
         self.current.is_some_and(|c| c.measured.tuning == self.best.measured.tuning)
     }
 
-    /// A few lines for a message box.
+    /// The result in a few lines, for the report and the command line.
     pub fn summary(&self) -> String {
         let mut out = String::new();
-        let _ = writeln!(out, "Best for this room: {}", describe(self.best.measured.tuning));
+        let best = self.best.measured.tuning;
+        let _ = writeln!(out, "Best for this room: {}", describe(best));
         let _ = writeln!(out, "  {}", line_for(&self.best));
+        let _ = writeln!(
+            out,
+            "  in the tray menu: Music removal \"{}\"; Advanced: Filter length {} ms, Reference {}",
+            crate::settings_menu::simple_name(best.suppression),
+            best.filter_blocks * 4,
+            if best.stereo_reference { "Stereo" } else { "Mono" },
+        );
+        let _ = writeln!(
+            out,
+            "  in rust-aec.cfg: suppression={}, reference={}, filter_blocks={}",
+            best.suppression.key(),
+            if best.stereo_reference { "stereo" } else { "mono" },
+            best.filter_blocks,
+        );
         if self.already_best() {
             let _ = writeln!(out, "\nThat is the setting already in use.");
         } else if let Some(current) = &self.current {
@@ -1037,17 +1024,7 @@ mod tests {
         for needle in ["Best for this room: Balanced, filter 240 ms, mono", "In use now: Balanced, filter 100 ms, mono", "<- best", "out (rule 3)", "Simpler wins a tie"] {
             assert!(report.contains(needle), "report lacks '{needle}'");
         }
-        assert!(outcome.summary().lines().count() <= 8);
-    }
-
-    #[test]
-    fn the_guided_flow_says_what_the_code_does() {
-        // The two steps name the seconds the engine is asked to record.
-        assert!(text::STEP_MUSIC.contains(&format!("{MUSIC_SECONDS:.0} seconds")));
-        assert!(text::STEP_VOICE.contains(&format!("{VOICE_SECONDS:.0} seconds")));
-        assert!(text::WORKING.contains(&format!("{} settings", candidates(Tuning::default()).len())));
-        assert!(text::STEP_MUSIC.contains(FOLDER) && text::SAVED_NOTE.contains(REPORT_FILE));
-        assert!(text::failed("no audio arrived").starts_with("Calibrate could not finish: no audio arrived."));
+        assert!(outcome.summary().lines().count() <= 10);
     }
 
     #[test]

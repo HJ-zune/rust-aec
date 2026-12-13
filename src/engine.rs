@@ -13,11 +13,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use crossbeam_channel::{Receiver, Sender};
+use crossbeam_channel::Receiver;
 
 use crate::aec::{AecProcessor, FRAME_SIZE, REF_CHANNELS, SAMPLE_RATE};
 use crate::audio::device;
-use crate::calibrate::{Recorder, Take};
+use crate::calibrate::tap::Tap;
 use crate::sync::AudioRingBuf;
 use crate::tray::TrayState;
 
@@ -29,14 +29,11 @@ pub enum EngineCommand {
     /// The tray rewrote the tuning keys in the config file: rebuild the
     /// canceller so it reads them.
     ReloadTuning,
-    /// Record what the canceller is given for `seconds` (calibrate). The
-    /// microphone is opened for the recording even when no program is
-    /// listening, and released again afterwards. The take, or the reason it
-    /// could not be made, comes back on `reply`.
-    Record {
-        seconds: f64,
-        reply: Sender<std::result::Result<Take, String>>,
-    },
+    /// Hand every frame pair the canceller is given to the Calibrate
+    /// window, for as long as the window keeps its end of the tap. The
+    /// microphone is opened for it even when no program is listening, and
+    /// released again when the window lets go.
+    Tap(Arc<Tap>),
     /// Pause processing and release the real microphone.
     /// Long-lived reference/AEC resources may stay warm to keep memory stable.
     Pause,
@@ -459,13 +456,12 @@ impl AudioEngine {
         let mut frames_processed: u64 = 0;
         let mut last_report = Instant::now();
         let mut paused = true;
-        // A calibrate recording in progress: the recorder, where the take
-        // goes, and when to give up if no audio arrives.
-        let mut recording: Option<(Recorder, Sender<std::result::Result<Take, String>>, Instant)> = None;
-        // A recording keeps the microphone open by itself. While it runs, a
+        // The Calibrate window listening in, while it is open.
+        let mut tap: Option<Arc<Tap>> = None;
+        // A tap keeps the microphone open by itself. While it is there, a
         // Pause from the session monitor is remembered here and applied when
-        // the recording ends.
-        let mut pause_after_recording = false;
+        // the window lets go.
+        let mut pause_after_tap = false;
         let mut pause_now = false;
         let paused_flag = Arc::new(AtomicBool::new(true));
 
@@ -504,18 +500,19 @@ impl AudioEngine {
             // Process commands. While paused or waiting for a reference
             // pipeline, the engine blocks here instead of polling.
             // ----------------------------------------------------------------
-            // A recording that gets no audio (no microphone, a device that
-            // will not start) must not hang the calibration.
-            if recording.as_ref().is_some_and(|(_, _, deadline)| Instant::now() > *deadline) {
-                if let Some((_, reply, _)) = recording.take() {
-                    let _ = reply.send(Err("no audio arrived from the microphone".to_string()));
+            // The window dropped its end of the tap (it was closed, it has
+            // its takes, or its thread died): stop listening for it.
+            if tap.as_ref().is_some_and(|t| Arc::strong_count(t) == 1) {
+                tap = None;
+                pause_now = pause_after_tap;
+                pause_after_tap = false;
+                if self.verbose {
+                    eprintln!("[engine] Calibrate stopped listening.");
                 }
-                pause_now = pause_after_recording;
-                pause_after_recording = false;
             }
 
             let next_cmd = if std::mem::take(&mut pause_now) {
-                // The recording is over and nothing else is listening.
+                // Calibrate is done and nothing else is listening.
                 Some(EngineCommand::Pause)
             } else if paused {
                 match self.cmd_rx.recv() {
@@ -701,41 +698,35 @@ impl AudioEngine {
                     )?;
                 }
 
-                Some(EngineCommand::Record { seconds, reply }) => {
-                    if recording.is_some() {
-                        let _ = reply.send(Err("a recording is already running".to_string()));
-                    } else {
-                        if self.verbose {
-                            eprintln!("[engine] Recording {seconds:.0} s for calibrate...");
-                        }
-                        let length = if seconds.is_finite() { seconds.clamp(0.0, 180.0) } else { 0.0 };
-                        let deadline = Instant::now() + Duration::from_secs_f64(length + 15.0);
-                        recording = Some((Recorder::new(seconds), reply, deadline));
-                        if paused {
-                            // Nothing is listening, so the microphone is
-                            // closed: open it as a Resume would, and close
-                            // it again when the recording ends.
-                            paused = false;
-                            pause_after_recording = true;
-                            self.ensure_running(
-                                &mut mic_id,
-                                &mut speaker_id,
-                                &mut output_id,
-                                &mut ref_pipe,
-                                &mut mic_capture,
-                                &mut processor,
-                                &mut realign,
-                                paused,
-                                paused_flag.clone(),
-                            )?;
-                        }
+                Some(EngineCommand::Tap(new_tap)) => {
+                    if self.verbose {
+                        eprintln!("[engine] Calibrate is listening.");
+                    }
+                    tap = Some(new_tap);
+                    if paused {
+                        // Nothing is listening, so the microphone is
+                        // closed: open it as a Resume would, and close it
+                        // again when the window lets go.
+                        paused = false;
+                        pause_after_tap = true;
+                        self.ensure_running(
+                            &mut mic_id,
+                            &mut speaker_id,
+                            &mut output_id,
+                            &mut ref_pipe,
+                            &mut mic_capture,
+                            &mut processor,
+                            &mut realign,
+                            paused,
+                            paused_flag.clone(),
+                        )?;
                     }
                 }
 
-                // While a recording runs the microphone stays open; the
-                // pause is applied when the recording ends.
-                Some(EngineCommand::Pause) if recording.is_some() => {
-                    pause_after_recording = true;
+                // While Calibrate listens the microphone stays open; the
+                // pause is applied when its window lets go.
+                Some(EngineCommand::Pause) if tap.is_some() => {
+                    pause_after_tap = true;
                 }
 
                 Some(EngineCommand::Pause) => {
@@ -754,8 +745,8 @@ impl AudioEngine {
 
                 Some(EngineCommand::Resume) => {
                     // A program started listening: the microphone stays
-                    // open after a recording.
-                    pause_after_recording = false;
+                    // open after Calibrate.
+                    pause_after_tap = false;
                     paused = false;
                     self.ensure_running(
                         &mut mic_id,
@@ -812,18 +803,10 @@ impl AudioEngine {
                 );
                 frames_processed += 1;
 
-                // Calibrate: keep the reference frame the canceller was
-                // just given and the microphone frame beside it.
-                let take_full = match recording.as_mut() {
-                    Some((recorder, _, _)) => recorder.push(aec.last_reference_frame(), &mic_frame),
-                    None => false,
-                };
-                if take_full {
-                    if let Some((recorder, reply, _)) = recording.take() {
-                        let _ = reply.send(Ok(recorder.finish()));
-                    }
-                    pause_now = pause_after_recording;
-                    pause_after_recording = false;
+                // Calibrate: the reference frame the canceller was just
+                // given and the microphone frame beside it.
+                if let Some(tap) = &tap {
+                    tap.push(aec.last_reference_frame(), &mic_frame);
                 }
 
                 if self.verbose && last_report.elapsed().as_secs() >= 2 {
