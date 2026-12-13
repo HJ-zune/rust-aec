@@ -49,8 +49,8 @@ Row references are "scene: blocks / suppression / mic delay / reference".
    | Blocks | Covers | Synthetic room | Measured room |
    |---|---|---|---|
    | 13 | 52 ms | 5.9 dB | 8.0 dB |
-   | 25 (default) | 100 ms | 11.6 dB | 12.7 dB |
-   | 60 | 240 ms | 32.6 dB | 39.0 dB |
+   | 25 (default until v0.5.0) | 100 ms | 11.6 dB | 12.7 dB |
+   | 60 (default since v0.5.0) | 240 ms | 32.6 dB | 39.0 dB |
    | 100 | 400 ms | 42.3 dB | 43.0 dB |
    | 150 | 600 ms | 44.1 dB | 43.3 dB |
 
@@ -92,13 +92,14 @@ Row references are "scene: blocks / suppression / mic delay / reference".
    - Pink noise, 60 blocks: both reach the noise limit while only the noise plays and both remove
      17 to 19 dB while talking, but `light` drops 9% to 16% of the voice and `minimal` 1% to 3%.
 
-7. **`mic_delay_ms` only has to be large enough.** On pink noise 0 ms breaks the canceller (3.5 dB
-   and 2.1 dB against 16 and 21 dB) and everything from 10 to 100 ms is the same within 1 dB. The
-   scene's echo arrives 20 ms after the reference; a real device may be later or earlier, which is
-   what `calibrate` (C1, C2) will measure. On the song-like mix the rows scatter by several dB with
+7. **`mic_delay_ms` only has to be large enough.** On pink noise 0 ms breaks the canceller (3.7 dB
+   and 2.2 dB against 42 and 43 dB) and everything from 10 to 100 ms is the same within 0.1 dB. The
+   scene's echo arrives 20 ms after the reference; a real device may be later or earlier, which
+   Calibrate measures and warns about. On the song-like mix the rows scatter by several dB with
    no pattern, as everything does there (point 3).
 
-8. **The muffled voice is visible.** At the default, in the synthetic room with louder music, the
+8. **The muffled voice is visible.** At 25 blocks and `light` (the default until v0.5.0), in the
+   synthetic room with louder music, the
    voice above 1.3 kHz is 4.4 dB down against 1.8 dB overall and 20% of it is dropped
    (25 / light / 40 / mono). With `minimal`: 2.7 dB, 1.2 dB and 11%.
 
@@ -112,19 +113,18 @@ Row references are "scene: blocks / suppression / mic delay / reference".
 | `mic_delay_ms` default | 40 | 40 | Point 7 |
 | `reference` default | `mono` | `mono` | More music removed, but the voice result differs between the two rooms (point 4) |
 
-So the defaults stay and the limit goes up. The better defaults are within reach, but the table does
-not yet show them as clear wins on music.
+So the defaults stayed and the limit went up.
 
-Worth trying on the real setup, by editing `rust-aec.cfg` (no rebuild, undone by removing the lines):
+## Decision for v0.5.0
 
-```
-filter_blocks=60
-suppression=minimal
-```
+| Key | Before | After | Why |
+|---|---|---|---|
+| `filter_blocks` default | 25 | 60 | The owner compared the settings by ear on his own setup with the tray menus and kept 60 blocks. In these tables, at `light`, 60 blocks remove about 1 dB less than 25 at worst (song-like scenes) and 22 to 26 dB more on steady noise. The open risk was long filters under clock drift, which the bench still does not score: his setup ran 60 blocks on real clocks without trouble |
+| `suppression` default | `light` | `light` | He preferred Balanced (`light`) to Cleanest voice (`minimal`) by ear: `minimal` let more music through at times and the leftover music moved around his speech. The meter now scores that movement (leftover music in the gaps of speech) |
 
-On steady noise this pair removes 22 to 26 dB more than the default while only the noise plays, 5 dB
-more while talking, and drops 1% to 3% of the voice in place of 2% to 8%. If real music behaves like the song-like mix it
-will change little. Either answer is useful.
+The better answer for any one room is no longer a default at all: **Calibrate** in the tray records
+that room's music and voice and runs this bench on them (`src/calibrate.rs`). The defaults are what
+a new user hears before calibrating.
 
 ## Limits of this bench
 
@@ -155,7 +155,7 @@ The noise floor allows at most about 42 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
+| 60 | 240 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -166,7 +166,7 @@ The noise floor allows at most about 42 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 7.4 | at once | 6.8 | -1.0 | -1.9 | 10.5 | 8 | 5.2 |
 | 13 | 52 ms | off | 40 ms | mono | 7.2 | at once | 6.4 | -0.7 | -1.2 | 13.2 | 4 | 4.9 |
 | 25 | 100 ms | stock | 40 ms | mono | 29.6 | at once | 27.1 | -3.4 | -9.6 | 3.2 | 37 | 12.4 |
-| **25** | 100 ms | light | 40 ms | mono | 8.1 | 23.3 | 7.9 | -1.4 | -3.3 | 8.0 | 14 | 6.1 |
+| 25 | 100 ms | light | 40 ms | mono | 8.1 | 23.3 | 7.9 | -1.4 | -3.3 | 8.0 | 14 | 6.1 |
 | 25 | 100 ms | minimal | 40 ms | mono | 7.3 | at once | 6.7 | -0.9 | -1.5 | 10.6 | 8 | 5.2 |
 | 25 | 100 ms | off | 40 ms | mono | 7.2 | at once | 6.5 | -0.7 | -1.2 | 13.4 | 4 | 5.0 |
 | 40 | 160 ms | stock | 40 ms | mono | 30.8 | at once | 23.0 | -3.5 | -8.8 | 3.2 | 36 | 12.3 |
@@ -174,7 +174,7 @@ The noise floor allows at most about 42 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 6.8 | at once | 6.6 | -0.9 | -1.4 | 10.6 | 7 | 5.0 |
 | 40 | 160 ms | off | 40 ms | mono | 6.7 | at once | 6.3 | -0.7 | -1.2 | 13.1 | 4 | 4.7 |
 | 60 | 240 ms | stock | 40 ms | mono | 30.8 | at once | 30.4 | -3.4 | -8.2 | 3.4 | 35 | 12.0 |
-| 60 | 240 ms | light | 40 ms | mono | 7.2 | at once | 7.6 | -1.4 | -3.9 | 8.1 | 14 | 5.6 |
+| **60** | 240 ms | light | 40 ms | mono | 7.2 | at once | 7.6 | -1.4 | -3.9 | 8.1 | 14 | 5.6 |
 | 60 | 240 ms | minimal | 40 ms | mono | 6.5 | at once | 6.2 | -0.9 | -1.4 | 10.7 | 7 | 4.8 |
 | 60 | 240 ms | off | 40 ms | mono | 6.4 | at once | 6.0 | -0.7 | -1.2 | 13.2 | 4 | 4.6 |
 | 80 | 320 ms | stock | 40 ms | mono | 26.1 | at once | 24.9 | -3.3 | -7.7 | 3.5 | 35 | 11.9 |
@@ -194,16 +194,16 @@ The noise floor allows at most about 42 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 5.5 | at once | 5.7 | -0.9 | -1.4 | 10.6 | 7 | 4.7 |
 | 150 | 600 ms | off | 40 ms | mono | 5.4 | at once | 5.5 | -0.7 | -1.2 | 13.0 | 4 | 4.4 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 5.8 | at once | 7.1 | -1.0 | -2.9 | 12.2 | 6 | 4.6 |
-| 25 | 100 ms | light | 10 ms | mono | 8.3 | 18.0 | 9.0 | -1.0 | -2.2 | 11.7 | 5 | 4.6 |
-| 25 | 100 ms | light | 20 ms | mono | 8.3 | 21.4 | 9.1 | -1.3 | -2.6 | 8.3 | 13 | 6.1 |
-| **25** | 100 ms | light | 40 ms | mono | 8.1 | 23.3 | 7.9 | -1.4 | -3.3 | 8.0 | 14 | 6.1 |
-| 25 | 100 ms | light | 60 ms | mono | 8.7 | 24.3 | 8.6 | -1.3 | -3.1 | 8.6 | 13 | 7.0 |
-| 25 | 100 ms | light | 100 ms | mono | 8.0 | 21.3 | 9.6 | -0.8 | -2.4 | 14.0 | 3 | 6.7 |
+| 60 | 240 ms | light | 0 ms | mono | 5.4 | at once | 7.1 | -0.9 | -2.8 | 12.6 | 5 | 4.3 |
+| 60 | 240 ms | light | 10 ms | mono | 7.5 | at once | 8.5 | -0.9 | -2.0 | 11.9 | 6 | 3.9 |
+| 60 | 240 ms | light | 20 ms | mono | 7.5 | 17.9 | 8.0 | -1.3 | -2.3 | 8.5 | 12 | 5.8 |
+| **60** | 240 ms | light | 40 ms | mono | 7.2 | at once | 7.6 | -1.4 | -3.9 | 8.1 | 14 | 5.6 |
+| 60 | 240 ms | light | 60 ms | mono | 7.6 | at once | 8.2 | -1.3 | -2.7 | 8.5 | 13 | 6.4 |
+| 60 | 240 ms | light | 100 ms | mono | 6.8 | at once | 9.1 | -0.7 | -2.4 | 14.5 | 3 | 6.1 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 
@@ -222,7 +222,7 @@ The noise floor allows at most about 43 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
+| 60 | 240 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -233,7 +233,7 @@ The noise floor allows at most about 43 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 13.2 | at once | 12.1 | -1.4 | -2.9 | 7.7 | 14 | 6.9 |
 | 13 | 52 ms | off | 40 ms | mono | 11.3 | at once | 10.6 | -0.9 | -1.3 | 9.9 | 9 | 6.2 |
 | 25 | 100 ms | stock | 40 ms | mono | 40.8 (noise limit) | at once | 43.2 | -4.5 | -13.0 | 1.1 | 48 | 13.1 |
-| **25** | 100 ms | light | 40 ms | mono | 15.0 | at once | 13.8 | -2.0 | -4.6 | 5.2 | 24 | 8.0 |
+| 25 | 100 ms | light | 40 ms | mono | 15.0 | at once | 13.8 | -2.0 | -4.6 | 5.2 | 24 | 8.0 |
 | 25 | 100 ms | minimal | 40 ms | mono | 12.6 | at once | 12.1 | -1.4 | -2.6 | 7.9 | 14 | 7.0 |
 | 25 | 100 ms | off | 40 ms | mono | 11.0 | at once | 10.8 | -1.0 | -1.3 | 10.1 | 9 | 6.2 |
 | 40 | 160 ms | stock | 40 ms | mono | 40.9 (noise limit) | at once | 43.3 | -4.5 | -13.2 | 1.1 | 48 | 13.2 |
@@ -241,7 +241,7 @@ The noise floor allows at most about 43 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 12.7 | at once | 12.2 | -1.4 | -2.5 | 7.9 | 14 | 6.9 |
 | 40 | 160 ms | off | 40 ms | mono | 11.2 | at once | 10.8 | -1.0 | -1.2 | 10.1 | 9 | 6.2 |
 | 60 | 240 ms | stock | 40 ms | mono | 40.9 (noise limit) | at once | 43.2 | -4.5 | -12.4 | 1.0 | 47 | 12.9 |
-| 60 | 240 ms | light | 40 ms | mono | 15.4 | at once | 14.2 | -2.0 | -4.2 | 5.2 | 24 | 8.0 |
+| **60** | 240 ms | light | 40 ms | mono | 15.4 | at once | 14.2 | -2.0 | -4.2 | 5.2 | 24 | 8.0 |
 | 60 | 240 ms | minimal | 40 ms | mono | 12.8 | at once | 12.3 | -1.4 | -2.4 | 7.9 | 14 | 6.9 |
 | 60 | 240 ms | off | 40 ms | mono | 11.3 | at once | 10.9 | -0.9 | -1.2 | 10.1 | 9 | 6.2 |
 | 80 | 320 ms | stock | 40 ms | mono | 40.7 (noise limit) | at once | 32.1 | -4.4 | -12.3 | 1.2 | 47 | 12.8 |
@@ -261,16 +261,16 @@ The noise floor allows at most about 43 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 12.9 | at once | 11.9 | -1.4 | -2.5 | 8.0 | 14 | 6.9 |
 | 150 | 600 ms | off | 40 ms | mono | 11.2 | at once | 10.6 | -0.9 | -1.2 | 10.1 | 9 | 6.2 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 7.9 | 25.3 | 6.9 | -1.4 | -3.2 | 8.1 | 14 | 5.3 |
-| 25 | 100 ms | light | 10 ms | mono | 19.8 | 19.3 | 17.9 | -1.4 | -3.2 | 8.2 | 13 | 9.1 |
-| 25 | 100 ms | light | 20 ms | mono | 14.3 | at once | 17.0 | -1.7 | -2.6 | 6.9 | 18 | 9.0 |
-| **25** | 100 ms | light | 40 ms | mono | 15.0 | at once | 13.8 | -2.0 | -4.6 | 5.2 | 24 | 8.0 |
-| 25 | 100 ms | light | 60 ms | mono | 14.4 | 18.3 | 12.6 | -1.5 | -5.1 | 8.1 | 15 | 9.6 |
-| 25 | 100 ms | light | 100 ms | mono | 16.3 | at once | 16.6 | -1.2 | -2.9 | 9.9 | 10 | 12.5 |
+| 60 | 240 ms | light | 0 ms | mono | 7.7 | 24.8 | 6.9 | -1.4 | -3.2 | 8.2 | 14 | 5.1 |
+| 60 | 240 ms | light | 10 ms | mono | 16.0 | 19.4 | 17.3 | -1.4 | -3.0 | 8.6 | 12 | 8.5 |
+| 60 | 240 ms | light | 20 ms | mono | 10.0 | at once | 16.2 | -1.6 | -2.4 | 7.0 | 17 | 8.4 |
+| **60** | 240 ms | light | 40 ms | mono | 15.4 | at once | 14.2 | -2.0 | -4.2 | 5.2 | 24 | 8.0 |
+| 60 | 240 ms | light | 60 ms | mono | 13.8 | at once | 12.8 | -1.3 | -4.4 | 8.7 | 12 | 9.1 |
+| 60 | 240 ms | light | 100 ms | mono | 15.2 | at once | 16.4 | -1.1 | -2.6 | 10.4 | 8 | 12.4 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 
@@ -289,7 +289,7 @@ The noise floor allows at most about 44 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
+| 60 | 240 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -300,7 +300,7 @@ The noise floor allows at most about 44 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 5.9 | at once | 6.0 | -0.5 | -0.8 | 23.8 | 0 | 5.6 |
 | 13 | 52 ms | off | 40 ms | mono | 5.9 | at once | 6.0 | -0.5 | -0.5 | 23.9 | 0 | 5.6 |
 | 25 | 100 ms | stock | 40 ms | mono | 42.1 (noise limit) | at once | 45.2 | -3.8 | -26.1 | 3.7 | 35 | 16.1 |
-| **25** | 100 ms | light | 40 ms | mono | 16.4 | 4.2 | 16.8 | -0.8 | -6.7 | 16.7 | 2 | 12.1 |
+| 25 | 100 ms | light | 40 ms | mono | 16.4 | 4.2 | 16.8 | -0.8 | -6.7 | 16.7 | 2 | 12.1 |
 | 25 | 100 ms | minimal | 40 ms | mono | 11.9 | 3.6 | 12.1 | -0.5 | -1.9 | 21.0 | 0 | 10.7 |
 | 25 | 100 ms | off | 40 ms | mono | 11.6 | 3.5 | 11.7 | -0.5 | -0.5 | 22.0 | 0 | 10.6 |
 | 40 | 160 ms | stock | 40 ms | mono | 42.3 (noise limit) | at once | 45.4 | -3.3 | -22.9 | 4.7 | 33 | 16.5 |
@@ -308,7 +308,7 @@ The noise floor allows at most about 44 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 23.1 | 5.1 | 23.2 | -0.5 | -3.1 | 21.0 | 0 | 15.3 |
 | 40 | 160 ms | off | 40 ms | mono | 19.0 | 4.9 | 19.2 | -0.4 | -0.5 | 23.5 | 0 | 14.8 |
 | 60 | 240 ms | stock | 40 ms | mono | 42.5 (noise limit) | at once | 45.5 | -3.0 | -21.2 | 5.2 | 30 | 16.9 |
-| 60 | 240 ms | light | 40 ms | mono | 42.5 (noise limit) | 4.9 | 45.5 | -1.3 | -6.1 | 10.2 | 9 | 18.2 |
+| **60** | 240 ms | light | 40 ms | mono | 42.5 (noise limit) | 4.9 | 45.5 | -1.3 | -6.1 | 10.2 | 9 | 18.2 |
 | 60 | 240 ms | minimal | 40 ms | mono | 42.1 (noise limit) | 5.8 | 41.9 | -0.7 | -3.3 | 16.8 | 1 | 17.4 |
 | 60 | 240 ms | off | 40 ms | mono | 32.6 | 6.1 | 30.8 | -0.4 | -0.6 | 25.0 | 0 | 17.7 |
 | 80 | 320 ms | stock | 40 ms | mono | 42.9 (noise limit) | at once | 45.5 | -2.8 | -21.1 | 5.5 | 28 | 17.2 |
@@ -328,16 +328,16 @@ The noise floor allows at most about 44 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 45.3 (noise limit) | 8.4 | 42.9 | -0.9 | -3.9 | 13.2 | 4 | 18.4 |
 | 150 | 600 ms | off | 40 ms | mono | 44.1 (noise limit) | 9.7 | 34.6 | -0.4 | -0.7 | 24.8 | 0 | 19.7 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 3.5 | at once | 3.6 | -0.6 | -1.9 | 19.7 | 0 | 3.4 |
-| 25 | 100 ms | light | 10 ms | mono | 17.4 | 4.0 | 17.9 | -0.9 | -6.9 | 15.4 | 2 | 12.3 |
-| 25 | 100 ms | light | 20 ms | mono | 16.3 | 3.8 | 16.7 | -0.8 | -6.4 | 16.8 | 2 | 12.1 |
-| **25** | 100 ms | light | 40 ms | mono | 16.4 | 4.2 | 16.8 | -0.8 | -6.7 | 16.7 | 2 | 12.1 |
-| 25 | 100 ms | light | 60 ms | mono | 16.3 | 4.2 | 17.0 | -0.9 | -6.4 | 16.1 | 2 | 12.0 |
-| 25 | 100 ms | light | 100 ms | mono | 16.3 | 3.8 | 16.7 | -0.9 | -6.4 | 15.9 | 2 | 12.1 |
+| 60 | 240 ms | light | 0 ms | mono | 3.7 | at once | 3.8 | -0.5 | -1.6 | 25.0 | 0 | 3.7 |
+| 60 | 240 ms | light | 10 ms | mono | 42.4 (noise limit) | 4.6 | 45.5 | -1.4 | -6.1 | 10.0 | 10 | 18.1 |
+| 60 | 240 ms | light | 20 ms | mono | 42.5 (noise limit) | 4.8 | 45.5 | -1.3 | -6.1 | 10.5 | 9 | 18.0 |
+| **60** | 240 ms | light | 40 ms | mono | 42.5 (noise limit) | 4.9 | 45.5 | -1.3 | -6.1 | 10.2 | 9 | 18.2 |
+| 60 | 240 ms | light | 60 ms | mono | 42.5 (noise limit) | 5.0 | 45.5 | -1.3 | -6.3 | 10.5 | 9 | 18.0 |
+| 60 | 240 ms | light | 100 ms | mono | 42.5 (noise limit) | 4.5 | 45.4 | -1.4 | -6.1 | 9.9 | 10 | 18.1 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 
@@ -356,7 +356,7 @@ The noise floor allows at most about 48 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
+| 60 | 240 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -367,7 +367,7 @@ The noise floor allows at most about 48 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 7.4 | at once | 8.3 | -1.2 | -3.0 | 8.7 | 12 | 5.6 |
 | 13 | 52 ms | off | 40 ms | mono | 7.3 | at once | 7.9 | -0.8 | -1.5 | 10.7 | 8 | 5.3 |
 | 25 | 100 ms | stock | 40 ms | mono | 35.0 | at once | 33.0 | -6.5 | -21.2 | -1.5 | 62 | 18.5 |
-| **25** | 100 ms | light | 40 ms | mono | 8.3 | at once | 10.0 | -1.8 | -4.4 | 6.7 | 20 | 6.7 |
+| 25 | 100 ms | light | 40 ms | mono | 8.3 | at once | 10.0 | -1.8 | -4.4 | 6.7 | 20 | 6.7 |
 | 25 | 100 ms | minimal | 40 ms | mono | 7.3 | at once | 8.4 | -1.2 | -2.7 | 9.0 | 11 | 5.5 |
 | 25 | 100 ms | off | 40 ms | mono | 7.2 | at once | 8.1 | -0.8 | -1.4 | 10.8 | 8 | 5.2 |
 | 40 | 160 ms | stock | 40 ms | mono | 34.9 | at once | 32.7 | -6.1 | -15.9 | -1.1 | 60 | 18.6 |
@@ -375,7 +375,7 @@ The noise floor allows at most about 48 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 7.2 | at once | 8.3 | -1.2 | -2.4 | 8.8 | 12 | 5.6 |
 | 40 | 160 ms | off | 40 ms | mono | 7.1 | at once | 8.1 | -0.8 | -1.5 | 10.7 | 8 | 5.3 |
 | 60 | 240 ms | stock | 40 ms | mono | 33.0 | at once | 31.2 | -6.0 | -13.9 | -0.8 | 57 | 17.1 |
-| 60 | 240 ms | light | 40 ms | mono | 7.5 | at once | 9.2 | -1.6 | -3.8 | 7.0 | 19 | 6.0 |
+| **60** | 240 ms | light | 40 ms | mono | 7.5 | at once | 9.2 | -1.6 | -3.8 | 7.0 | 19 | 6.0 |
 | 60 | 240 ms | minimal | 40 ms | mono | 6.8 | at once | 8.0 | -1.0 | -2.2 | 9.6 | 10 | 5.1 |
 | 60 | 240 ms | off | 40 ms | mono | 6.6 | at once | 7.8 | -0.7 | -1.5 | 11.0 | 8 | 4.9 |
 | 80 | 320 ms | stock | 40 ms | mono | 32.6 | at once | 34.2 | -6.2 | -14.1 | -1.1 | 59 | 17.4 |
@@ -395,16 +395,16 @@ The noise floor allows at most about 48 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 6.0 | at once | 7.3 | -1.1 | -2.4 | 9.0 | 12 | 5.0 |
 | 150 | 600 ms | off | 40 ms | mono | 5.9 | at once | 7.1 | -0.7 | -1.5 | 10.8 | 8 | 4.8 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 5.9 | at once | 6.6 | -1.4 | -4.5 | 9.0 | 12 | 5.7 |
-| 25 | 100 ms | light | 10 ms | mono | 8.2 | 18.0 | 8.9 | -1.8 | -3.9 | 4.9 | 26 | 6.7 |
-| 25 | 100 ms | light | 20 ms | mono | 8.4 | 21.4 | 8.9 | -1.5 | -3.6 | 8.1 | 14 | 8.1 |
-| **25** | 100 ms | light | 40 ms | mono | 8.3 | at once | 10.0 | -1.8 | -4.4 | 6.7 | 20 | 6.7 |
-| 25 | 100 ms | light | 60 ms | mono | 9.1 | 24.4 | 10.0 | -1.3 | -4.4 | 7.5 | 17 | 6.7 |
-| 25 | 100 ms | light | 100 ms | mono | 7.9 | 21.3 | 9.2 | -1.9 | -4.4 | 5.3 | 25 | 8.0 |
+| 60 | 240 ms | light | 0 ms | mono | 5.6 | at once | 6.5 | -1.3 | -5.2 | 9.3 | 12 | 5.2 |
+| 60 | 240 ms | light | 10 ms | mono | 7.5 | at once | 8.3 | -1.8 | -3.5 | 4.9 | 27 | 6.5 |
+| 60 | 240 ms | light | 20 ms | mono | 7.6 | 17.9 | 8.2 | -1.3 | -3.3 | 8.6 | 13 | 7.9 |
+| **60** | 240 ms | light | 40 ms | mono | 7.5 | at once | 9.2 | -1.6 | -3.8 | 7.0 | 19 | 6.0 |
+| 60 | 240 ms | light | 60 ms | mono | 7.8 | 24.2 | 9.0 | -1.3 | -4.3 | 7.6 | 17 | 6.4 |
+| 60 | 240 ms | light | 100 ms | mono | 6.7 | at once | 8.6 | -2.1 | -4.5 | 5.3 | 27 | 7.2 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 
@@ -423,7 +423,7 @@ The noise floor allows at most about 43 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.2 | at once | 0.4 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
+| 60 | 240 ms | light | 40 ms | silent | 0.2 | at once | 0.4 | -0.3 | -0.5 | 60.0 | 0 | 0.2 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -434,7 +434,7 @@ The noise floor allows at most about 43 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 8.1 | at once | 9.6 | -1.3 | -3.0 | 7.6 | 15 | 4.2 |
 | 13 | 52 ms | off | 40 ms | mono | 7.7 | at once | 8.6 | -1.0 | -2.0 | 10.1 | 9 | 3.8 |
 | 25 | 100 ms | stock | 40 ms | mono | 28.8 | at once | 23.0 | -4.6 | -10.6 | 0.4 | 51 | 12.1 |
-| **25** | 100 ms | light | 40 ms | mono | 9.0 | 24.3 | 11.8 | -1.8 | -3.3 | 6.3 | 19 | 4.8 |
+| 25 | 100 ms | light | 40 ms | mono | 9.0 | 24.3 | 11.8 | -1.8 | -3.3 | 6.3 | 19 | 4.8 |
 | 25 | 100 ms | minimal | 40 ms | mono | 8.0 | at once | 9.3 | -1.3 | -2.5 | 7.6 | 15 | 4.2 |
 | 25 | 100 ms | off | 40 ms | mono | 7.8 | at once | 8.6 | -1.0 | -2.0 | 10.1 | 9 | 3.8 |
 | 40 | 160 ms | stock | 40 ms | mono | 27.1 | at once | 22.8 | -4.4 | -9.6 | 0.7 | 48 | 11.8 |
@@ -442,7 +442,7 @@ The noise floor allows at most about 43 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 7.7 | at once | 8.9 | -1.3 | -2.5 | 7.6 | 15 | 4.3 |
 | 40 | 160 ms | off | 40 ms | mono | 7.6 | at once | 8.5 | -1.0 | -2.0 | 10.1 | 9 | 3.9 |
 | 60 | 240 ms | stock | 40 ms | mono | 26.8 | at once | 26.5 | -4.5 | -8.0 | 0.5 | 50 | 11.9 |
-| 60 | 240 ms | light | 40 ms | mono | 7.9 | at once | 11.2 | -1.8 | -3.1 | 6.4 | 19 | 4.6 |
+| **60** | 240 ms | light | 40 ms | mono | 7.9 | at once | 11.2 | -1.8 | -3.1 | 6.4 | 19 | 4.6 |
 | 60 | 240 ms | minimal | 40 ms | mono | 7.2 | at once | 8.7 | -1.4 | -2.4 | 7.6 | 15 | 4.1 |
 | 60 | 240 ms | off | 40 ms | mono | 7.0 | at once | 8.3 | -1.0 | -2.0 | 10.1 | 9 | 3.8 |
 | 80 | 320 ms | stock | 40 ms | mono | 30.9 | at once | 33.4 | -4.5 | -7.6 | 0.6 | 49 | 11.1 |
@@ -462,16 +462,16 @@ The noise floor allows at most about 43 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 6.3 | at once | 8.7 | -1.3 | -2.5 | 7.6 | 15 | 4.2 |
 | 150 | 600 ms | off | 40 ms | mono | 6.2 | at once | 8.1 | -1.0 | -2.0 | 10.2 | 9 | 3.9 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 6.4 | at once | 9.1 | -0.9 | -2.7 | 12.2 | 6 | 4.7 |
-| 25 | 100 ms | light | 10 ms | mono | 8.9 | 18.0 | 10.5 | -1.0 | -2.2 | 11.8 | 5 | 4.3 |
-| 25 | 100 ms | light | 20 ms | mono | 8.9 | 21.4 | 10.2 | -1.4 | -3.1 | 8.5 | 12 | 5.8 |
-| **25** | 100 ms | light | 40 ms | mono | 9.0 | 24.3 | 11.8 | -1.8 | -3.3 | 6.3 | 19 | 4.8 |
-| 25 | 100 ms | light | 60 ms | mono | 9.2 | 24.4 | 10.2 | -1.2 | -3.6 | 9.3 | 11 | 6.1 |
-| 25 | 100 ms | light | 100 ms | mono | 7.8 | 21.3 | 8.6 | -0.9 | -2.7 | 12.7 | 5 | 7.0 |
+| 60 | 240 ms | light | 0 ms | mono | 6.2 | at once | 9.2 | -0.8 | -3.0 | 12.7 | 5 | 4.1 |
+| 60 | 240 ms | light | 10 ms | mono | 8.1 | at once | 10.3 | -0.8 | -2.3 | 12.3 | 5 | 3.8 |
+| 60 | 240 ms | light | 20 ms | mono | 8.3 | 17.9 | 9.8 | -1.3 | -2.8 | 8.7 | 12 | 5.6 |
+| **60** | 240 ms | light | 40 ms | mono | 7.9 | at once | 11.2 | -1.8 | -3.1 | 6.4 | 19 | 4.6 |
+| 60 | 240 ms | light | 60 ms | mono | 8.1 | at once | 10.3 | -1.3 | -3.9 | 9.0 | 12 | 5.8 |
+| 60 | 240 ms | light | 100 ms | mono | 6.9 | at once | 8.8 | -0.9 | -2.7 | 12.9 | 4 | 6.5 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 
@@ -499,7 +499,7 @@ The noise floor allows at most about 41 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.1 | at once | 0.1 | -0.2 | -0.5 | 36.2 | 0 | 0.1 |
+| 60 | 240 ms | light | 40 ms | silent | 0.1 | at once | 0.1 | -0.2 | -0.5 | 36.2 | 0 | 0.1 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -510,7 +510,7 @@ The noise floor allows at most about 41 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 8.7 | at once | 8.9 | -0.7 | -1.1 | 13.0 | 4 | 7.0 |
 | 13 | 52 ms | off | 40 ms | mono | 8.1 | at once | 8.4 | -0.5 | -0.8 | 14.3 | 2 | 6.8 |
 | 25 | 100 ms | stock | 40 ms | mono | 34.1 | 11.5 | 28.0 | -4.1 | -5.0 | 2.4 | 41 | 11.2 |
-| **25** | 100 ms | light | 40 ms | mono | 10.3 | 11.9 | 9.8 | -1.1 | -1.4 | 10.3 | 7 | 7.7 |
+| 25 | 100 ms | light | 40 ms | mono | 10.3 | 11.9 | 9.8 | -1.1 | -1.4 | 10.3 | 7 | 7.7 |
 | 25 | 100 ms | minimal | 40 ms | mono | 8.7 | at once | 9.0 | -0.6 | -0.9 | 13.0 | 3 | 7.1 |
 | 25 | 100 ms | off | 40 ms | mono | 8.1 | at once | 8.7 | -0.5 | -0.8 | 14.5 | 2 | 6.9 |
 | 40 | 160 ms | stock | 40 ms | mono | 28.7 | at once | 26.3 | -4.0 | -5.5 | 2.3 | 42 | 11.4 |
@@ -518,7 +518,7 @@ The noise floor allows at most about 41 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 8.7 | 11.9 | 8.9 | -0.6 | -0.9 | 13.0 | 3 | 6.8 |
 | 40 | 160 ms | off | 40 ms | mono | 8.1 | at once | 8.7 | -0.5 | -0.8 | 14.4 | 2 | 6.7 |
 | 60 | 240 ms | stock | 40 ms | mono | 27.0 | at once | 23.2 | -4.0 | -4.7 | 2.3 | 42 | 11.5 |
-| 60 | 240 ms | light | 40 ms | mono | 9.8 | 28.4 | 9.2 | -1.0 | -1.3 | 10.2 | 7 | 7.5 |
+| **60** | 240 ms | light | 40 ms | mono | 9.8 | 28.4 | 9.2 | -1.0 | -1.3 | 10.2 | 7 | 7.5 |
 | 60 | 240 ms | minimal | 40 ms | mono | 8.2 | at once | 8.5 | -0.6 | -0.9 | 12.9 | 3 | 6.9 |
 | 60 | 240 ms | off | 40 ms | mono | 7.7 | at once | 8.3 | -0.5 | -0.8 | 14.4 | 2 | 6.8 |
 | 80 | 320 ms | stock | 40 ms | mono | 26.6 | 3.4 | 24.5 | -4.2 | -5.1 | 2.2 | 42 | 11.3 |
@@ -538,16 +538,16 @@ The noise floor allows at most about 41 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 8.0 | 11.1 | 8.4 | -0.6 | -0.9 | 13.0 | 3 | 6.5 |
 | 150 | 600 ms | off | 40 ms | mono | 7.5 | at once | 8.2 | -0.5 | -0.8 | 14.5 | 2 | 6.4 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 9.3 | at once | 9.8 | -0.8 | -0.8 | 14.6 | 1 | 8.3 |
-| 25 | 100 ms | light | 10 ms | mono | 9.2 | at once | 9.8 | -0.7 | -0.8 | 13.9 | 3 | 8.4 |
-| 25 | 100 ms | light | 20 ms | mono | 9.3 | at once | 9.5 | -0.7 | -0.8 | 14.6 | 2 | 7.7 |
-| **25** | 100 ms | light | 40 ms | mono | 10.3 | 11.9 | 9.8 | -1.1 | -1.4 | 10.3 | 7 | 7.7 |
-| 25 | 100 ms | light | 60 ms | mono | 10.1 | 11.9 | 10.4 | -0.9 | -1.1 | 12.2 | 3 | 7.8 |
-| 25 | 100 ms | light | 100 ms | mono | 11.5 | never | 9.5 | -0.7 | -1.0 | 14.2 | 2 | 8.0 |
+| 60 | 240 ms | light | 0 ms | mono | 8.2 | 14.7 | 9.5 | -0.6 | -0.7 | 15.4 | 0 | 7.9 |
+| 60 | 240 ms | light | 10 ms | mono | 8.1 | at once | 9.4 | -0.5 | -0.6 | 16.0 | 1 | 7.9 |
+| 60 | 240 ms | light | 20 ms | mono | 8.0 | 14.7 | 8.8 | -0.6 | -0.7 | 15.8 | 0 | 7.2 |
+| **60** | 240 ms | light | 40 ms | mono | 9.8 | 28.4 | 9.2 | -1.0 | -1.3 | 10.2 | 7 | 7.5 |
+| 60 | 240 ms | light | 60 ms | mono | 9.5 | never | 9.7 | -0.8 | -1.1 | 12.2 | 4 | 7.7 |
+| 60 | 240 ms | light | 100 ms | mono | 11.2 | never | 9.6 | -0.6 | -0.9 | 14.2 | 1 | 7.5 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 
@@ -566,7 +566,7 @@ The noise floor allows at most about 45 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.2 | -0.5 | 33.9 | 0 | 0.2 |
+| 60 | 240 ms | light | 40 ms | silent | 0.2 | at once | 0.2 | -0.2 | -0.5 | 33.9 | 0 | 0.2 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -577,7 +577,7 @@ The noise floor allows at most about 45 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 8.2 | at once | 8.1 | -0.3 | -0.6 | 20.0 | 0 | 7.9 |
 | 13 | 52 ms | off | 40 ms | mono | 8.0 | at once | 7.9 | -0.3 | -0.4 | 20.1 | 0 | 7.7 |
 | 25 | 100 ms | stock | 40 ms | mono | 42.9 (noise limit) | at once | 45.9 | -5.6 | -14.7 | 0.9 | 52 | 18.1 |
-| **25** | 100 ms | light | 40 ms | mono | 20.8 | 4.2 | 21.3 | -1.1 | -3.4 | 11.7 | 8 | 14.0 |
+| 25 | 100 ms | light | 40 ms | mono | 20.8 | 4.2 | 21.3 | -1.1 | -3.4 | 11.7 | 8 | 14.0 |
 | 25 | 100 ms | minimal | 40 ms | mono | 13.6 | 3.6 | 13.5 | -0.3 | -1.0 | 21.3 | 0 | 12.1 |
 | 25 | 100 ms | off | 40 ms | mono | 12.7 | 3.5 | 12.7 | -0.3 | -0.4 | 22.9 | 0 | 11.7 |
 | 40 | 160 ms | stock | 40 ms | mono | 43.1 (noise limit) | at once | 46.0 | -4.6 | -11.4 | 2.6 | 43 | 18.3 |
@@ -585,7 +585,7 @@ The noise floor allows at most about 45 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 30.4 | 4.5 | 30.3 | -0.6 | -1.8 | 18.0 | 1 | 17.2 |
 | 40 | 160 ms | off | 40 ms | mono | 22.2 | 4.4 | 22.1 | -0.3 | -0.5 | 26.3 | 0 | 16.7 |
 | 60 | 240 ms | stock | 40 ms | mono | 43.2 (noise limit) | at once | 46.1 | -4.3 | -11.4 | 3.0 | 41 | 18.5 |
-| 60 | 240 ms | light | 40 ms | mono | 43.2 (noise limit) | 4.2 | 46.1 | -1.7 | -3.8 | 8.1 | 16 | 19.1 |
+| **60** | 240 ms | light | 40 ms | mono | 43.2 (noise limit) | 4.2 | 46.1 | -1.7 | -3.8 | 8.1 | 16 | 19.1 |
 | 60 | 240 ms | minimal | 40 ms | mono | 43.2 (noise limit) | 5.0 | 45.7 | -0.7 | -2.4 | 15.3 | 3 | 18.6 |
 | 60 | 240 ms | off | 40 ms | mono | 39.0 | 5.8 | 38.0 | -0.3 | -0.7 | 25.8 | 0 | 19.2 |
 | 80 | 320 ms | stock | 40 ms | mono | 43.3 (noise limit) | at once | 46.1 | -4.2 | -11.3 | 3.1 | 41 | 18.5 |
@@ -605,16 +605,16 @@ The noise floor allows at most about 45 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 43.8 (noise limit) | 6.8 | 45.9 | -0.7 | -2.4 | 15.2 | 2 | 19.2 |
 | 150 | 600 ms | off | 40 ms | mono | 43.3 (noise limit) | 8.4 | 41.5 | -0.3 | -0.8 | 25.6 | 0 | 20.1 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 2.1 | at once | 2.1 | -0.2 | -0.9 | 18.1 | 0 | 2.1 |
-| 25 | 100 ms | light | 10 ms | mono | 20.1 | 3.8 | 20.4 | -0.9 | -3.1 | 13.4 | 5 | 13.9 |
-| 25 | 100 ms | light | 20 ms | mono | 21.1 | 4.4 | 21.4 | -1.0 | -3.2 | 13.4 | 4 | 14.0 |
-| **25** | 100 ms | light | 40 ms | mono | 20.8 | 4.2 | 21.3 | -1.1 | -3.4 | 11.7 | 8 | 14.0 |
-| 25 | 100 ms | light | 60 ms | mono | 21.0 | 4.2 | 21.5 | -1.0 | -3.4 | 13.5 | 4 | 14.1 |
-| 25 | 100 ms | light | 100 ms | mono | 21.0 | 3.7 | 21.5 | -1.1 | -3.4 | 12.1 | 6 | 14.0 |
+| 60 | 240 ms | light | 0 ms | mono | 2.2 | at once | 2.2 | -0.2 | -0.8 | 17.9 | 0 | 2.2 |
+| 60 | 240 ms | light | 10 ms | mono | 43.1 (noise limit) | 3.8 | 46.0 | -1.6 | -3.7 | 8.2 | 15 | 19.0 |
+| 60 | 240 ms | light | 20 ms | mono | 43.2 (noise limit) | 4.2 | 46.1 | -1.7 | -3.7 | 8.0 | 18 | 19.1 |
+| **60** | 240 ms | light | 40 ms | mono | 43.2 (noise limit) | 4.2 | 46.1 | -1.7 | -3.8 | 8.1 | 16 | 19.1 |
+| 60 | 240 ms | light | 60 ms | mono | 43.2 (noise limit) | 4.2 | 46.1 | -1.8 | -3.7 | 7.8 | 18 | 19.3 |
+| 60 | 240 ms | light | 100 ms | mono | 43.2 (noise limit) | 4.0 | 46.1 | -1.7 | -3.6 | 8.1 | 16 | 18.8 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 
@@ -633,7 +633,7 @@ The noise floor allows at most about 47 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.1 | at once | 0.1 | -0.2 | -0.5 | 36.1 | 0 | 0.1 |
+| 60 | 240 ms | light | 40 ms | silent | 0.1 | at once | 0.1 | -0.2 | -0.5 | 36.1 | 0 | 0.1 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -644,7 +644,7 @@ The noise floor allows at most about 47 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 8.9 | at once | 9.4 | -0.8 | -1.8 | 9.5 | 6 | 8.6 |
 | 13 | 52 ms | off | 40 ms | mono | 8.1 | at once | 8.7 | -0.6 | -1.1 | 10.7 | 5 | 8.3 |
 | 25 | 100 ms | stock | 40 ms | mono | 30.3 | 4.5 | 30.5 | -9.1 | -12.8 | -2.5 | 76 | 18.0 |
-| **25** | 100 ms | light | 40 ms | mono | 10.5 | 23.3 | 10.1 | -1.5 | -2.6 | 7.7 | 13 | 9.0 |
+| 25 | 100 ms | light | 40 ms | mono | 10.5 | 23.3 | 10.1 | -1.5 | -2.6 | 7.7 | 13 | 9.0 |
 | 25 | 100 ms | minimal | 40 ms | mono | 8.8 | at once | 9.3 | -0.8 | -1.4 | 10.1 | 6 | 8.3 |
 | 25 | 100 ms | off | 40 ms | mono | 8.1 | at once | 8.9 | -0.6 | -1.1 | 10.8 | 5 | 8.1 |
 | 40 | 160 ms | stock | 40 ms | mono | 31.5 | at once | 28.0 | -9.1 | -12.2 | -2.5 | 75 | 19.0 |
@@ -652,7 +652,7 @@ The noise floor allows at most about 47 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 8.8 | at once | 9.2 | -0.7 | -1.3 | 10.1 | 6 | 7.9 |
 | 40 | 160 ms | off | 40 ms | mono | 8.2 | at once | 8.9 | -0.5 | -1.1 | 10.7 | 5 | 7.8 |
 | 60 | 240 ms | stock | 40 ms | mono | 28.0 | 4.9 | 23.2 | -8.7 | -10.7 | -1.4 | 70 | 18.5 |
-| 60 | 240 ms | light | 40 ms | mono | 10.1 | 29.1 | 9.5 | -1.2 | -2.2 | 8.0 | 11 | 8.1 |
+| **60** | 240 ms | light | 40 ms | mono | 10.1 | 29.1 | 9.5 | -1.2 | -2.2 | 8.0 | 11 | 8.1 |
 | 60 | 240 ms | minimal | 40 ms | mono | 8.5 | at once | 8.8 | -0.6 | -1.2 | 9.8 | 6 | 7.5 |
 | 60 | 240 ms | off | 40 ms | mono | 7.9 | at once | 8.6 | -0.5 | -0.9 | 10.6 | 5 | 7.4 |
 | 80 | 320 ms | stock | 40 ms | mono | 27.2 | 4.9 | 23.0 | -8.7 | -10.6 | -1.7 | 69 | 18.7 |
@@ -672,16 +672,16 @@ The noise floor allows at most about 47 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 8.0 | at once | 8.4 | -0.6 | -1.2 | 10.2 | 6 | 6.7 |
 | 150 | 600 ms | off | 40 ms | mono | 7.5 | at once | 8.3 | -0.6 | -1.0 | 10.8 | 5 | 6.6 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 9.4 | at once | 10.0 | -1.0 | -1.6 | 9.9 | 7 | 9.4 |
-| 25 | 100 ms | light | 10 ms | mono | 9.3 | at once | 10.0 | -0.9 | -1.3 | 10.3 | 5 | 9.4 |
-| 25 | 100 ms | light | 20 ms | mono | 9.3 | at once | 9.7 | -0.9 | -1.4 | 10.8 | 4 | 8.7 |
-| **25** | 100 ms | light | 40 ms | mono | 10.5 | 23.3 | 10.1 | -1.5 | -2.6 | 7.7 | 13 | 9.0 |
-| 25 | 100 ms | light | 60 ms | mono | 10.6 | never | 9.6 | -1.8 | -2.1 | 6.3 | 18 | 8.8 |
-| 25 | 100 ms | light | 100 ms | mono | 10.4 | 23.4 | 9.3 | -2.2 | -2.2 | 3.7 | 30 | 8.8 |
+| 60 | 240 ms | light | 0 ms | mono | 8.2 | at once | 9.6 | -0.7 | -1.2 | 12.3 | 2 | 8.7 |
+| 60 | 240 ms | light | 10 ms | mono | 8.2 | at once | 9.5 | -0.6 | -1.0 | 12.2 | 3 | 8.5 |
+| 60 | 240 ms | light | 20 ms | mono | 8.1 | at once | 9.1 | -0.8 | -1.1 | 10.8 | 3 | 7.9 |
+| **60** | 240 ms | light | 40 ms | mono | 10.1 | 29.1 | 9.5 | -1.2 | -2.2 | 8.0 | 11 | 8.1 |
+| 60 | 240 ms | light | 60 ms | mono | 9.8 | never | 8.6 | -1.8 | -2.2 | 6.2 | 18 | 7.9 |
+| 60 | 240 ms | light | 100 ms | mono | 10.1 | never | 8.9 | -2.1 | -2.4 | 3.8 | 30 | 8.1 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 
@@ -700,7 +700,7 @@ The noise floor allows at most about 41 dB of echo removal between 150 Hz and 8 
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 40 ms | silent | 0.1 | at once | 0.1 | -0.2 | -0.5 | 36.6 | 0 | 0.1 |
+| 60 | 240 ms | light | 40 ms | silent | 0.1 | at once | 0.1 | -0.2 | -0.5 | 36.6 | 0 | 0.1 |
 
 **Filter length and suppression (mic delay 40 ms, mono reference)**
 
@@ -711,7 +711,7 @@ The noise floor allows at most about 41 dB of echo removal between 150 Hz and 8 
 | 13 | 52 ms | minimal | 40 ms | mono | 13.0 | 23.4 | 13.0 | -1.4 | -2.2 | 9.1 | 10 | 6.5 |
 | 13 | 52 ms | off | 40 ms | mono | 11.3 | 22.8 | 10.4 | -0.7 | -1.1 | 13.1 | 3 | 6.2 |
 | 25 | 100 ms | stock | 40 ms | mono | 38.6 (noise limit) | at once | 36.0 | -5.4 | -10.3 | -0.1 | 57 | 13.0 |
-| **25** | 100 ms | light | 40 ms | mono | 15.7 | 23.3 | 16.1 | -1.6 | -2.5 | 7.7 | 13 | 7.3 |
+| 25 | 100 ms | light | 40 ms | mono | 15.7 | 23.3 | 16.1 | -1.6 | -2.5 | 7.7 | 13 | 7.3 |
 | 25 | 100 ms | minimal | 40 ms | mono | 12.3 | 23.4 | 13.2 | -1.0 | -1.7 | 10.3 | 8 | 6.4 |
 | 25 | 100 ms | off | 40 ms | mono | 11.0 | 23.4 | 11.2 | -0.7 | -1.1 | 12.9 | 3 | 5.9 |
 | 40 | 160 ms | stock | 40 ms | mono | 35.2 | at once | 30.5 | -5.8 | -10.2 | -0.2 | 59 | 13.0 |
@@ -719,7 +719,7 @@ The noise floor allows at most about 41 dB of echo removal between 150 Hz and 8 
 | 40 | 160 ms | minimal | 40 ms | mono | 12.6 | 23.4 | 13.0 | -1.0 | -1.5 | 10.2 | 8 | 6.3 |
 | 40 | 160 ms | off | 40 ms | mono | 11.1 | 22.8 | 11.0 | -0.7 | -1.0 | 13.0 | 3 | 5.9 |
 | 60 | 240 ms | stock | 40 ms | mono | 34.8 | at once | 29.8 | -5.8 | -9.9 | -0.4 | 59 | 13.4 |
-| 60 | 240 ms | light | 40 ms | mono | 15.5 | 20.8 | 14.9 | -1.5 | -2.4 | 7.9 | 13 | 7.2 |
+| **60** | 240 ms | light | 40 ms | mono | 15.5 | 20.8 | 14.9 | -1.5 | -2.4 | 7.9 | 13 | 7.2 |
 | 60 | 240 ms | minimal | 40 ms | mono | 12.3 | 22.8 | 12.6 | -1.0 | -1.7 | 10.1 | 8 | 6.2 |
 | 60 | 240 ms | off | 40 ms | mono | 10.9 | 22.8 | 10.8 | -0.7 | -1.1 | 12.9 | 3 | 5.8 |
 | 80 | 320 ms | stock | 40 ms | mono | 34.5 | at once | 28.6 | -5.8 | -10.4 | -0.2 | 59 | 12.9 |
@@ -739,16 +739,16 @@ The noise floor allows at most about 41 dB of echo removal between 150 Hz and 8 
 | 150 | 600 ms | minimal | 40 ms | mono | 11.9 | 23.4 | 11.7 | -1.0 | -1.7 | 10.1 | 8 | 6.1 |
 | 150 | 600 ms | off | 40 ms | mono | 10.7 | 23.4 | 10.0 | -0.7 | -1.0 | 12.8 | 3 | 5.7 |
 
-**Microphone delay (25 blocks, light suppression, mono reference)**
+**Microphone delay (default filter length and suppression, mono reference)**
 
 | Blocks | Covers | Suppression | Mic delay | Reference | Echo removed, music only (dB) | Time to settle (s) | Echo removed, last music stretch (dB) | Voice kept (dB) | Voice kept above 1.3 kHz (dB) | Voice steadiness (dB) | Voice dropped (%) | Echo removed while talking (dB) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 25 | 100 ms | light | 0 ms | mono | 14.7 | at once | 16.9 | -0.9 | -1.2 | 14.1 | 2 | 12.1 |
-| 25 | 100 ms | light | 10 ms | mono | 25.9 | 19.4 | 16.6 | -0.9 | -1.2 | 13.2 | 3 | 12.0 |
-| 25 | 100 ms | light | 20 ms | mono | 16.1 | 23.3 | 16.7 | -0.9 | -1.5 | 12.1 | 5 | 8.8 |
-| **25** | 100 ms | light | 40 ms | mono | 15.7 | 23.3 | 16.1 | -1.6 | -2.5 | 7.7 | 13 | 7.3 |
-| 25 | 100 ms | light | 60 ms | mono | 14.4 | 18.7 | 13.3 | -1.9 | -2.8 | 5.8 | 23 | 10.1 |
-| 25 | 100 ms | light | 100 ms | mono | 13.3 | 24.9 | 15.6 | -1.5 | -2.0 | 8.5 | 13 | 9.7 |
+| 60 | 240 ms | light | 0 ms | mono | 11.1 | at once | 12.2 | -0.7 | -0.8 | 16.4 | 1 | 10.2 |
+| 60 | 240 ms | light | 10 ms | mono | 20.5 | 23.3 | 14.0 | -0.7 | -0.9 | 15.1 | 1 | 12.5 |
+| 60 | 240 ms | light | 20 ms | mono | 13.1 | 19.3 | 11.2 | -0.8 | -1.4 | 12.4 | 4 | 8.5 |
+| **60** | 240 ms | light | 40 ms | mono | 15.5 | 20.8 | 14.9 | -1.5 | -2.4 | 7.9 | 13 | 7.2 |
+| 60 | 240 ms | light | 60 ms | mono | 13.6 | 18.7 | 11.9 | -2.2 | -2.7 | 5.5 | 23 | 9.0 |
+| 60 | 240 ms | light | 100 ms | mono | 13.2 | 24.9 | 12.8 | -1.5 | -1.9 | 8.7 | 13 | 9.5 |
 
 **Stereo reference (light suppression, mic delay 40 ms)**
 

@@ -1,22 +1,30 @@
-Real-time echo cancellation for Windows: it removes what your speakers play from your microphone and hands the cleaned microphone to Discord, Zoom, Teams, OBS and others as a virtual microphone.
+Echo cancellation for Windows that lets you talk on a microphone while your speakers play. rust-aec removes what the speakers play from the microphone and offers the cleaned result as a virtual microphone to Discord, Zoom, Teams, OBS and others.
 
 ## Install
 
 1. Install [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) (free). It adds two devices: **CABLE Input** and **CABLE Output**.
 2. Download the zip below, unzip it anywhere and keep the files together.
-3. Run `rust-aec.exe`. It lives in the notification area (tray) with no window. Right-click the icon to pick your microphone and speakers.
-4. In your app, set the microphone (input device) to **CABLE Output**.
+3. Run `rust-aec.exe`. It lives in the notification area (tray) with no window. Right-click the icon to check the microphone and speakers it picked.
+4. In your app, set the microphone to **CABLE Output**.
+5. Right-click the icon and choose **Calibrate for this room...** once.
 
 Windows may show "Windows protected your PC" the first time, because the exe is not signed. Choose **More info**, then **Run anyway**.
 
-## New in v0.4.1
+Updating: exit rust-aec from the tray, replace `rust-aec.exe`, start it again. Your `rust-aec.cfg` is kept.
 
-- **Settings in the tray menu.** *Music removal* is one plain choice: Cleanest voice, Balanced, or Least music. *Advanced* holds the four tuning settings (suppression, filter length, mono or stereo reference, microphone delay) and a reset. A click applies at once and is saved; each menu title shows the value in use.
-- **Longer filters.** `filter_blocks` now goes up to 150 (was 60), for rooms that ring longer.
-- **Prebuilt download.** This zip; no Rust toolchain needed.
-- The tray's *Help → GitHub* entry opens this repository.
+## New in v0.5.0
 
-Also in the zip: `rust-aec-bench.exe`, an offline bench that runs recorded audio through the same canceller and scores the result. It is not needed to use rust-aec. What it found so far is in [BENCH.md](https://github.com/HJ-zune/rust-aec/blob/v0.4.1/docs/rust-aec/BENCH.md).
+- **Calibrate for this room.** A new tray entry. It records 40 seconds of your music while you stay quiet and 20 seconds of your voice with the speakers silent, adds the two in software, tries 30 settings on the result and offers the best one. The recordings and a full report stay on your computer in a `calibration` folder next to the exe.
+- **Longer default filter.** The default filter length is now 240 ms (was 100 ms). It removes far more of steady sound in rooms that ring, and was preferred by ear on real music.
+- **Settings in the tray** (since v0.4.1). *Music removal*: Cleanest voice, Balanced, Least music. *Advanced*: the four settings one by one, and a reset.
+- **A new README**, written for people who just want to use it.
+
+Also in the zip: `rust-aec-bench.exe`, an offline bench that runs recordings through the same canceller and scores them, including `rust-aec-bench calibrate --dir calibration` for a saved calibration. It is not needed to use rust-aec. What the bench has found is in [BENCH.md](https://github.com/HJ-zune/rust-aec/blob/v0.5.0/docs/rust-aec/BENCH.md).
+
+## Known limits
+
+- Calibrate's guided steps are plain message boxes with no progress bar; the scoring step can take up to a minute.
+- Loud passages can still leak a little: speakers that distort at peaks cannot be modelled by any setting.
 
 ## Credits
 
