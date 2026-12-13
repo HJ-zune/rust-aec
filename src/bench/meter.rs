@@ -24,6 +24,7 @@
 
 mod echo;
 mod equalise;
+mod gaps;
 mod lag;
 mod stft;
 #[cfg(test)]
@@ -233,6 +234,21 @@ pub struct Score {
     /// 1. It drops when the voice and the echo sound alike.
     pub doubletalk_scored_share: Option<f64>,
 
+    /// Echo removed in the gaps of speech during double talk (between
+    /// phrases, where no voice hides the music), in dB, band-limited like
+    /// `echo_removed_band_db`. Set it against that figure: clearly lower
+    /// means the music comes up around the talker's speech.
+    pub talk_gap_echo_removed_db: Option<f64>,
+    /// How much the removal in those gaps moves from one tenth of a second
+    /// to the next: its standard deviation in dB. High means the leftover
+    /// music pumps. Lower is better; compare with `music_wobble_db`.
+    pub talk_gap_wobble_db: Option<f64>,
+    /// The same wobble on settled music with nobody talking: the baseline,
+    /// since removal always moves a little with the music itself.
+    pub music_wobble_db: Option<f64>,
+    /// Seconds of speech gaps behind the two gap figures.
+    pub talk_gap_scored_s: f64,
+
     /// Voice kept with no music at all, in dB: the baseline, what the
     /// pipeline does to a voice when there is nothing to cancel. Closer to
     /// 0 is better.
@@ -339,6 +355,16 @@ impl fmt::Display for Score {
             db(self.doubletalk_echo_removed_high_db),
             percent(self.doubletalk_scored_share)
         )?;
+        if self.talk_gap_echo_removed_db.is_some() {
+            writeln!(
+                f,
+                "               in the gaps of speech: echo removed {}, moving by {} (by {} with nobody talking), from {:.1} s",
+                db(self.talk_gap_echo_removed_db),
+                db(self.talk_gap_wobble_db),
+                db(self.music_wobble_db),
+                self.talk_gap_scored_s
+            )?;
+        }
         if !self.phase_corrected && (self.voice_kept_db.is_some() || self.voice_only_kept_db.is_some()) {
             writeln!(f, "               (phase response not corrected: voice figures may read low)")?;
         }
@@ -402,6 +428,7 @@ pub fn score_with(scene: &Scene, cleaned: &[f32], opts: &MeterOptions) -> Score 
     let in_step = in_step.as_deref().unwrap_or(aligned);
     let talk = voice::score_voice(scene, in_step, SegmentKind::DoubleTalk, opts);
     let alone = voice::score_voice(scene, in_step, SegmentKind::VoiceOnly, opts);
+    let gap = gaps::score_gaps(scene, aligned, opts);
 
     Score {
         lag_samples: found.samples,
@@ -423,6 +450,10 @@ pub fn score_with(scene: &Scene, cleaned: &[f32], opts: &MeterOptions) -> Score 
         doubletalk_echo_removed_db: talk.echo_removed_db,
         doubletalk_echo_removed_high_db: talk.echo_removed_high_db,
         doubletalk_scored_share: talk.scored_share,
+        talk_gap_echo_removed_db: gap.talk_gap_removed_db,
+        talk_gap_wobble_db: gap.talk_gap_wobble_db,
+        music_wobble_db: gap.music_wobble_db,
+        talk_gap_scored_s: gap.scored_s,
         voice_only_kept_db: alone.kept_db,
         voice_only_kept_high_db: alone.kept_high_db,
         voice_only_sdr_db: alone.sdr_db,

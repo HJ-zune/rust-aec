@@ -408,7 +408,8 @@ pub fn render_csv(results: &[(&SceneDef, Vec<Row>)]) -> String {
          echo_to_noise_band_db,convergence_s,first_music_whole_db,last_music_settled_db,last_music_whole_db,\
          last_music_convergence_s,voice_kept_db,voice_kept_high_db,voice_sdr_db,voice_dropped_share,\
          voice_judged_share,doubletalk_echo_removed_db,doubletalk_echo_removed_high_db,voice_only_kept_db,\
-         voice_only_kept_high_db,voice_only_sdr_db,voice_only_dropped_share,lag_samples,speed_x\n",
+         voice_only_kept_high_db,voice_only_sdr_db,voice_only_dropped_share,talk_gap_echo_removed_db,\
+         talk_gap_wobble_db,music_wobble_db,lag_samples,speed_x\n",
     );
     let f = |v: Option<f64>| v.map_or(String::new(), |v| format!("{v:.2}"));
     for (def, rows) in results {
@@ -425,7 +426,7 @@ pub fn render_csv(results: &[(&SceneDef, Vec<Row>)]) -> String {
             };
             let _ = writeln!(
                 out,
-                "{},\"{}\",{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.0}",
+                "{},\"{}\",{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.0}",
                 def.key,
                 row.case.group,
                 t.filter_blocks,
@@ -451,6 +452,9 @@ pub fn render_csv(results: &[(&SceneDef, Vec<Row>)]) -> String {
                 f(s.voice_only_kept_high_db),
                 f(s.voice_only_sdr_db),
                 f(s.voice_only_dropped_share),
+                f(s.talk_gap_echo_removed_db),
+                f(s.talk_gap_wobble_db),
+                f(s.music_wobble_db),
                 s.lag_samples,
                 row.stats.speed(),
             );
