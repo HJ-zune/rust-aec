@@ -25,6 +25,9 @@ pub enum EngineCommand {
     SetSpeakerDevice(String),
     SetOutputDevice(String),
     RefreshDevices,
+    /// The tray rewrote the tuning keys in the config file: rebuild the
+    /// canceller so it reads them.
+    ReloadTuning,
     /// Pause processing and release the real microphone.
     /// Long-lived reference/AEC resources may stay warm to keep memory stable.
     Pause,
@@ -588,6 +591,32 @@ impl AudioEngine {
                         paused_flag.clone(),
                         "restarted (new output)",
                     );
+                    self.ensure_running(
+                        &mut mic_id,
+                        &mut speaker_id,
+                        &mut output_id,
+                        &mut ref_pipe,
+                        &mut mic_capture,
+                        &mut processor,
+                        &mut realign,
+                        paused,
+                        paused_flag.clone(),
+                    )?;
+                }
+
+                Some(EngineCommand::ReloadTuning) => {
+                    // A new canceller reads the tuning from the config file
+                    // when it is built. Drop this one and restart microphone
+                    // capture, exactly as a microphone change does, so the
+                    // new canceller starts aligned.
+                    if self.verbose {
+                        eprintln!("[engine] Tuning changed, rebuilding the canceller...");
+                    }
+                    if let Some(ref mut mc) = mic_capture {
+                        mc.shutdown();
+                    }
+                    mic_capture = None;
+                    processor = None;
                     self.ensure_running(
                         &mut mic_id,
                         &mut speaker_id,

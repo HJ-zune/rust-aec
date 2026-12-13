@@ -1,4 +1,5 @@
-// System tray icon with right-click context menu for device selection.
+// System tray icon with right-click context menu for device selection and
+// echo-canceller settings.
 
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,13 +20,14 @@ use crate::audio::device::{self, DeviceInfo};
 use crate::autostart;
 use crate::config;
 use crate::engine::EngineCommand;
+use crate::settings_menu;
 
 const WM_TRAYICON: u32 = WM_APP + 1;
 const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
 const WTS_CONSOLE_CONNECT: u32 = 0x1;
 const WTS_SESSION_UNLOCK: u32 = 0x8;
 
-// Menu item ID ranges.
+// Menu item ID ranges. 4000..4099 belong to settings_menu.
 const ID_MIC_BASE: u32 = 1000;
 const ID_SPEAKER_BASE: u32 = 1100;
 const ID_OUTPUT_BASE: u32 = 1200;
@@ -63,6 +65,72 @@ fn get_ctx() -> Option<&'static TrayContext> {
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Append one settings line to a menu. `radio` lines show a radio mark when
+/// ticked; greyed lines only report a value.
+unsafe fn insert_setting(menu: HMENU, pos: u32, item: &settings_menu::Item, radio: bool) {
+    unsafe {
+        let mut label = wide(&item.label);
+        let mut state = if item.checked { MFS_CHECKED } else { MFS_UNCHECKED };
+        if !item.enabled {
+            state = state | MFS_DISABLED;
+        }
+        let mut mii = MENUITEMINFOW {
+            cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
+            fMask: MIIM_ID | MIIM_STRING | MIIM_STATE,
+            fState: state,
+            wID: item.id,
+            dwTypeData: PWSTR(label.as_mut_ptr()),
+            cch: label.len() as u32 - 1,
+            ..Default::default()
+        };
+        if radio {
+            mii.fMask = mii.fMask | MIIM_FTYPE;
+            mii.fType = MFT_RADIOCHECK;
+        }
+        let _ = InsertMenuItemW(menu, pos, true, &mii);
+    }
+}
+
+/// Append a submenu under `label`.
+unsafe fn insert_submenu(menu: HMENU, pos: u32, label: &str, submenu: HMENU) {
+    unsafe {
+        let mut label = wide(label);
+        let mii = MENUITEMINFOW {
+            cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
+            fMask: MIIM_STRING | MIIM_SUBMENU,
+            hSubMenu: submenu,
+            dwTypeData: PWSTR(label.as_mut_ptr()),
+            cch: label.len() as u32 - 1,
+            ..Default::default()
+        };
+        let _ = InsertMenuItemW(menu, pos, true, &mii);
+    }
+}
+
+/// Append a separator line.
+unsafe fn insert_separator(menu: HMENU, pos: u32) {
+    unsafe {
+        let mii = MENUITEMINFOW {
+            cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
+            fMask: MIIM_FTYPE,
+            fType: MFT_SEPARATOR,
+            ..Default::default()
+        };
+        let _ = InsertMenuItemW(menu, pos, true, &mii);
+    }
+}
+
+/// A popup menu holding one group of radio choices.
+unsafe fn settings_group_menu(group: &settings_menu::Group) -> HMENU {
+    unsafe {
+        let popup = CreatePopupMenu().unwrap();
+        for (i, item) in group.items.iter().enumerate() {
+            insert_setting(popup, i as u32, item, true);
+        }
+        popup
+    }
 }
 
 pub fn run_tray(state: Arc<Mutex<TrayState>>, cmd_tx: Sender<EngineCommand>) -> Result<()> {
@@ -339,6 +407,25 @@ unsafe fn handle_right_click(hwnd: HWND) {
             let _ = InsertMenuItemW(menu, 3, true, &mii);
         }
 
+        // Settings: one plain choice at the top level, the raw tuning keys
+        // under "Advanced". The lists come from settings_menu, which reads
+        // the tuning currently in the config file.
+        {
+            let settings = settings_menu::build(config::load_tuning());
+            insert_submenu(menu, 4, &settings.simple.label, settings_group_menu(&settings.simple));
+
+            let advanced = CreatePopupMenu().unwrap();
+            let mut pos = 0u32;
+            for group in &settings.advanced {
+                insert_submenu(advanced, pos, &group.label, settings_group_menu(group));
+                pos += 1;
+            }
+            insert_separator(advanced, pos);
+            insert_setting(advanced, pos + 1, &settings.reset, false);
+            insert_submenu(menu, 5, "Advanced", advanced);
+            insert_separator(menu, 6);
+        }
+
         // Autostart toggle.
         {
             let autostart_on = autostart::is_autostart_enabled();
@@ -356,7 +443,7 @@ unsafe fn handle_right_click(hwnd: HWND) {
                 cch: label.len() as u32 - 1,
                 ..Default::default()
             };
-            let _ = InsertMenuItemW(menu, 4, true, &mii);
+            let _ = InsertMenuItemW(menu, 7, true, &mii);
         }
 
         // Separator.
@@ -367,7 +454,7 @@ unsafe fn handle_right_click(hwnd: HWND) {
                 fType: MFT_SEPARATOR,
                 ..Default::default()
             };
-            let _ = InsertMenuItemW(menu, 5, true, &mii);
+            let _ = InsertMenuItemW(menu, 8, true, &mii);
         }
 
         // Help submenu.
@@ -406,7 +493,7 @@ unsafe fn handle_right_click(hwnd: HWND) {
                 cch: label.len() as u32 - 1,
                 ..Default::default()
             };
-            let _ = InsertMenuItemW(menu, 6, true, &mii);
+            let _ = InsertMenuItemW(menu, 9, true, &mii);
         }
 
         // Exit.
@@ -420,7 +507,7 @@ unsafe fn handle_right_click(hwnd: HWND) {
                 cch: label.len() as u32 - 1,
                 ..Default::default()
             };
-            let _ = InsertMenuItemW(menu, 7, true, &mii);
+            let _ = InsertMenuItemW(menu, 10, true, &mii);
         }
 
         drop(st);
@@ -479,6 +566,14 @@ unsafe fn handle_menu_command(id: u32) {
                 );
                 drop(st);
                 let _ = ctx.cmd_tx.send(EngineCommand::SetOutputDevice(new_id));
+            }
+        } else if settings_menu::owns(id) {
+            // Write the new tuning to the config file, then have the engine
+            // rebuild its canceller from it. A click that changes nothing
+            // (a greyed line, the line already ticked) does nothing.
+            if let Some(tuning) = settings_menu::apply(id, config::load_tuning()) {
+                config::save_tuning(tuning);
+                let _ = ctx.cmd_tx.send(EngineCommand::ReloadTuning);
             }
         } else if id == ID_AUTOSTART {
             if autostart::is_autostart_enabled() {
