@@ -13,6 +13,10 @@
 #      start this workflow by hand.
 #      When a new draft is created, older drafts that were never published
 #      get "superseded" added to their titles. Nothing is deleted.
+#      It also has the build draw every screen of the Calibrate window
+#      into pictures and keeps the latest set on one more draft, named
+#      "calibrate-screens", so the looks can be checked without a Windows
+#      machine. That draft is for development and is never published.
 #   3. Nothing is published and no tag is created here. The owner opens the
 #      draft, tries the zip, and clicks "Publish release". That click makes
 #      the tag. Once the tag exists this workflow only builds and tests.
@@ -36,6 +40,8 @@ on:
       - src/tray.rs
       - src/engine.rs
       - src/autostart.rs
+      - src/calibrate_ui.rs
+      - src/calibrate/**
       - src/audio/**
       - .github/workflows/windows.yml
   workflow_dispatch:
@@ -73,6 +79,29 @@ jobs:
       - name: Build
         shell: bash
         run: cargo build --release --locked
+
+      # The Calibrate window draws itself, so its looks cannot be judged
+      # from the code. The build draws every screen at 100% and 150%.
+      - name: Calibrate screens
+        shell: pwsh
+        run: |
+          $run = Start-Process -FilePath target/release/rust-aec.exe -ArgumentList '--render-calibrate', 'calibrate-screens' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "rust-aec --render-calibrate exited with $($run.ExitCode)" }
+          $count = (Get-ChildItem calibrate-screens -Filter *.bmp).Count
+          if ($count -lt 30) { throw "expected at least 30 pictures, found $count" }
+          Compress-Archive -Path calibrate-screens/* -DestinationPath calibrate-screens.zip
+
+      - name: Keep the screens on the development draft
+        shell: bash
+        run: |
+          tag=calibrate-screens
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" \
+              --title "Calibrate window pictures (development only, do not publish)" \
+              --notes "Every screen of the Calibrate window as the latest Windows build draws it. Replaced by each build. Not a release."
+          fi
+          gh release upload "$tag" calibrate-screens.zip --clobber
+          echo "Calibrate screens of $GITHUB_SHA are on the draft \"$tag\"." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Version
         id: version
@@ -126,7 +155,7 @@ jobs:
             echo "Draft release $tag created from $GITHUB_SHA. It is not public until published." >> "$GITHUB_STEP_SUMMARY"
             # Older drafts that were never published are stale now. Nothing
             # is deleted: their titles say so, and the owner decides.
-            for old in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name != \"$tag\") | .tag_name"); do
+            for old in $(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name != \"$tag\" and .tag_name != \"calibrate-screens\") | .tag_name"); do
               gh release edit "$old" --draft --title "rust-aec $old (superseded by $tag, do not publish)" || true
             done
           fi

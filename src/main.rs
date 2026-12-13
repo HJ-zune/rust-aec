@@ -41,6 +41,15 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
+    // For checking the Calibrate window's looks where nobody can look at a
+    // screen (the build machine): draw every screen into a folder and exit.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(at) = args.iter().position(|a| a == "--render-calibrate") {
+        let dir = args.get(at + 1).map_or("calibrate-screens", String::as_str);
+        let done = rust_aec::calibrate_ui::render_screens(std::path::Path::new(dir));
+        std::process::exit(if done.is_ok() { 0 } else { 1 });
+    }
+
     let verbose = std::env::args().any(|a| a == "--verbose" || a == "-v");
 
     match run(verbose) {
