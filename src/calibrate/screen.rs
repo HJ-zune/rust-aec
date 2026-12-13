@@ -20,7 +20,7 @@
 use super::flow::{Action, BARS, Button, ButtonKind, Strip, Tone, View};
 
 pub const WIDTH: f32 = 480.0;
-pub const HEIGHT: f32 = 388.0;
+pub const HEIGHT: f32 = 394.0;
 
 const PAD: f32 = 28.0;
 const INNER: f32 = WIDTH - 2.0 * PAD;
@@ -28,10 +28,10 @@ const INNER: f32 = WIDTH - 2.0 * PAD;
 const STEP_Y: f32 = 24.0;
 const TITLE_Y: f32 = 43.0;
 const BODY_Y: f32 = 84.0;
-const STRIP_Y: f32 = 156.0;
+const STRIP_Y: f32 = 162.0;
 const STRIP_H: f32 = 96.0;
-const STATUS_Y: f32 = 266.0;
-const BUTTON_Y: f32 = 322.0;
+const STATUS_Y: f32 = 272.0;
+const BUTTON_Y: f32 = 328.0;
 const BUTTON_H: f32 = 38.0;
 const BUTTON_GAP: f32 = 12.0;
 

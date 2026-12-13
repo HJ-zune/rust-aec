@@ -37,6 +37,11 @@ pub enum Sound {
     Music,
     /// Somebody talking, speakers silent.
     Talking,
+    /// Somebody talking into a microphone with a noise gate: digital
+    /// silence between phrases.
+    TalkingGated,
+    /// Music from the speakers, microphone muted.
+    MusicMuted,
     /// A muted microphone, speakers silent.
     Muted,
 }
@@ -61,9 +66,11 @@ impl Feed {
         for _ in 0..frames {
             for i in 0..FRAME_SIZE {
                 let t = (self.at + i) as f32 / SAMPLE_RATE as f32;
-                // A beat twice a second under two tones.
+                // Two tones under a beat twice a second, swelling and
+                // falling back over a few seconds like a song does.
                 let beat = 0.35 + 0.65 * (1.0 - (t * 2.0).fract()).powi(3);
-                let music = 0.28 * beat * ((t * 220.0 * 6.283).sin() + 0.6 * (t * 554.0 * 6.283).sin());
+                let swell = 0.3 + 0.7 * (t * 0.83).sin().powi(2) * (0.6 + 0.4 * (t * 0.29).cos());
+                let music = 0.3 * beat * swell * ((t * 220.0 * 6.283).sin() + 0.6 * (t * 554.0 * 6.283).sin());
                 // Syllables four times a second, a breath every third second.
                 let syllable = (t * 4.0 * 3.1416).sin().abs().powi(2);
                 let phrase = if (t / 3.0).fract() < 0.78 { 1.0 } else { 0.0 };
@@ -73,6 +80,8 @@ impl Feed {
                     Sound::Quiet => (0.0, room),
                     Sound::Music => (music, 0.12 * music + room),
                     Sound::Talking => (0.0, voice + room),
+                    Sound::TalkingGated => (0.0, if phrase > 0.0 { voice + room } else { 0.0 }),
+                    Sound::MusicMuted => (music, 0.0),
                     Sound::Muted => (0.0, 0.0),
                 };
                 reference[i * REF_CHANNELS] = r;
@@ -213,7 +222,7 @@ pub fn screens() -> Vec<(&'static str, View)> {
     out.push(("13-voice-didnt-hear-you", flow.view()));
 
     let mut flow = Flow::new();
-    feed.play(&mut flow, Sound::Muted, 3.0);
+    feed.play(&mut flow, Sound::MusicMuted, 3.0);
     out.push(("14-microphone-muted", flow.view()));
 
     let mut flow = working(&mut feed);

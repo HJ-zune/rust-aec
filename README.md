@@ -53,24 +53,35 @@ The microphone is only open while some program is listening to *CABLE Output*.
 ## Calibrate
 
 No two rooms cancel alike, and comparing settings by ear while the music keeps changing is hard.
-Calibrate measures instead:
+Calibrate measures instead. Right-click the tray icon and choose **Calibrate for this room...**; a
+small window walks you through it in about a minute and a half.
 
-1. **Music (40 seconds).** Play what you usually play, as loud as usual, and stay quiet. rust-aec
-   records what the microphone hears of it.
-2. **Your voice (20 seconds).** Pause the music and talk normally from where you sit.
-3. **Scoring (up to a minute).** The two recordings are added together, which is what the
-   microphone hears when you talk over music, except that now the music and the voice are known
-   separately. Thirty settings are run through the same canceller the live program uses, and each
-   is scored on how much music it removes and how much of your voice it costs.
-4. **The result.** rust-aec shows the best setting next to the one in use and asks before changing
-   anything.
+<p>
+  <img src="docs/images/calibrate-music.png" width="270" alt="Step 1: the window is recording the music, with a waveform and a countdown">
+  <img src="docs/images/calibrate-voice.png" width="270" alt="Step 2: the window is ready to record the voice">
+  <img src="docs/images/calibrate-result.png" width="270" alt="The result: music removed now and with the best setting, and two buttons">
+</p>
 
-The recordings and a full report stay on your computer, in a `calibration` folder next to
-`rust-aec.exe`. Nothing is sent anywhere. Calibrate again after moving the microphone or the
-speakers.
+1. **Play some music.** Put on a song at your usual volume. **Start** lights up once the window
+   hears it. Stay quiet for 40 seconds while the waveform fills.
+2. **Now your voice.** Pause the music. **Start** lights up once the speakers are silent. Talk for
+   20 seconds from where you usually sit; counting out loud works.
+3. **The result.** A few seconds later the window shows how much music the setting in use removes
+   and how much the best one does. **Use this setting** switches to it; **Calibrate again** starts
+   over. Closing the window changes nothing.
 
-The report's table lists every setting tried and the rule used to choose, so you can overrule it
-from the menu if your ears disagree.
+It is hard to get wrong. If the song ends early, something plays during the voice step, the
+microphone is muted or nobody talks, that recording is thrown away and the window says what to do.
+
+Behind the scenes the two recordings are added together, which is what the microphone hears when
+you talk over music, except that now the music and the voice are known separately. Thirty settings
+are run through the same canceller the live program uses, and each is scored on how much music it
+removes and how much of your voice it costs.
+
+The recordings and a report stay on your computer, in a `calibration` folder next to
+`rust-aec.exe`. Nothing is sent anywhere. The report names the recommended settings, lists every
+setting tried and gives the rule used to choose, so you can overrule it from the menu if your ears
+disagree. Calibrate again after moving the microphone or the speakers.
 
 ## Settings
 

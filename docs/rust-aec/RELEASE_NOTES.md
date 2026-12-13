@@ -12,19 +12,30 @@ Windows may show "Windows protected your PC" the first time, because the exe is 
 
 Updating: exit rust-aec from the tray, replace `rust-aec.exe`, start it again. Your `rust-aec.cfg` is kept.
 
-## New in v0.5.0
+## New in v0.5.1
 
-- **Calibrate for this room.** A new tray entry. It records 40 seconds of your music while you stay quiet and 20 seconds of your voice with the speakers silent, adds the two in software, tries 30 settings on the result and offers the best one. The recordings and a full report stay on your computer in a `calibration` folder next to the exe.
-- **Longer default filter.** The default filter length is now 240 ms (was 100 ms). It removes far more of steady sound in rooms that ring, and was preferred by ear on real music.
+**Calibrate has a window of its own.** In v0.5.0 it was a row of message boxes that gave no sign a recording was running. Now:
+
+- You see the microphone's level live, a waveform filling up during each recording, and a countdown.
+- **Start** only lights up when the step can work: when music is really playing for step 1, and when the speakers are really silent for step 2.
+- A recording that went wrong is thrown away at once and the window says why: the music stopped, something played during the voice step, nobody talked, the microphone is muted.
+- The result is two bars (music removed now, and with the best setting) and two buttons: **Use this setting** and **Calibrate again**. Closing the window changes nothing.
+- The report in the `calibration` folder now names the recommended settings as tray menu choices and as `rust-aec.cfg` keys.
+
+Nothing else changed: the canceller, the defaults and your settings are the same as in v0.5.0.
+
+## In v0.5.0
+
+- **Calibrate for this room.** A tray entry. It records 40 seconds of your music while you stay quiet and 20 seconds of your voice with the speakers silent, adds the two in software, tries 30 settings on the result and offers the best one. The recordings and a full report stay on your computer in a `calibration` folder next to the exe.
+- **Longer default filter.** The default filter length is 240 ms (was 100 ms). It removes far more of steady sound in rooms that ring, and was preferred by ear on real music.
 - **Settings in the tray** (since v0.4.1). *Music removal*: Cleanest voice, Balanced, Least music. *Advanced*: the four settings one by one, and a reset.
-- **A new README**, written for people who just want to use it.
 
-Also in the zip: `rust-aec-bench.exe`, an offline bench that runs recordings through the same canceller and scores them, including `rust-aec-bench calibrate --dir calibration` for a saved calibration. It is not needed to use rust-aec. What the bench has found is in [BENCH.md](https://github.com/HJ-zune/rust-aec/blob/v0.5.0/docs/rust-aec/BENCH.md).
+Also in the zip: `rust-aec-bench.exe`, an offline bench that runs recordings through the same canceller and scores them, including `rust-aec-bench calibrate --dir calibration` for a saved calibration. It is not needed to use rust-aec. What the bench has found is in [BENCH.md](https://github.com/HJ-zune/rust-aec/blob/v0.5.1/docs/rust-aec/BENCH.md).
 
 ## Known limits
 
-- Calibrate's guided steps are plain message boxes with no progress bar; the scoring step can take up to a minute.
 - Loud passages can still leak a little: speakers that distort at peaks cannot be modelled by any setting.
+- The Calibrate window is drawn by the program itself, so screen readers cannot read it.
 
 ## Credits
 

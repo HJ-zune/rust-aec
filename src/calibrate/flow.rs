@@ -28,9 +28,12 @@ pub const BARS: usize = 56;
 
 /// A reference frame above this counts as "something is playing".
 const PLAYING_DBFS: f32 = -55.0;
-/// A microphone frame below this is a muted or dead microphone, not a
-/// quiet room.
+/// A microphone frame below this is a muted, dead or gated microphone,
+/// not a quiet room.
 const MUTED_DBFS: f32 = -80.0;
+/// The quietest a block counts as when judging voice. A noise gate gives
+/// digital silence between words; the voice is still far above this.
+const GATED_FLOOR_DBFS: f32 = -75.0;
 
 /// How much recent reference decides "playing" and "silent".
 const RECENT_FRAMES: usize = 150;
@@ -383,9 +386,8 @@ impl Flow {
                 let db = (10.0 * (self.block_power / BLOCK_FRAMES as f64 + 1e-12).log10()) as f32;
                 self.block_power = 0.0;
                 self.block_frames = 0;
-                if db > MUTED_DBFS {
-                    self.floor_db = Some(self.floor_db.map_or(db, |f| f.min(db)));
-                }
+                let db = db.max(GATED_FLOOR_DBFS);
+                self.floor_db = Some(self.floor_db.map_or(db, |f| f.min(db)));
                 block_db = Some(db);
             }
         }
@@ -411,10 +413,11 @@ impl Flow {
                     let talking = self.floor_db.is_some_and(|f| db > f + VOICE_OVER_FLOOR_DB);
                     self.quiet_blocks = if talking { 0 } else { self.quiet_blocks + 1 };
                 }
+                // A microphone that goes silent between words is normal
+                // here (a noise gate does that); a take with no voice in it
+                // is caught when it ends.
                 if self.intrusion >= INTRUSION_FRAMES {
                     self.throw_away(Retry::SpeakersNotSilent);
-                } else if self.muted_run >= MUTED_TAKE_FRAMES {
-                    self.throw_away(Retry::MicSilent);
                 } else if self.recorder.as_ref().is_some_and(Recorder::done) {
                     self.finish_voice();
                 }
@@ -570,11 +573,13 @@ impl Flow {
     }
 
     fn listening(&self) -> bool {
-        self.heard_audio && !self.starved() && !self.muted()
+        self.heard_audio && !self.starved()
     }
 
+    /// Music is playing and the microphone hears it. A microphone that is
+    /// silent while nothing plays may just be gated.
     fn music_ready(&self) -> bool {
-        self.listening() && self.music_playing()
+        self.listening() && self.music_playing() && !self.muted()
     }
 
     fn voice_ready(&self) -> bool {
@@ -613,13 +618,10 @@ impl Flow {
 
     /// The trouble that stops either waiting screen, if any.
     fn trouble(&self) -> Option<Status> {
-        let warn = |text: &str| Some(Status { tone: Tone::Warn, text: text.into() });
         if !self.heard_audio && !self.starved() {
             Some(Status { tone: Tone::Idle, text: "Opening the microphone...".into() })
         } else if self.starved() {
-            warn("No sound is arriving. Check Microphone in the tray menu.")
-        } else if self.muted() {
-            warn("Your microphone is silent. Is it muted?")
+            Some(Status { tone: Tone::Warn, text: "No sound is arriving. Check Microphone in the tray menu.".into() })
         } else {
             None
         }
@@ -653,6 +655,11 @@ impl Flow {
         let status = self.trouble().unwrap_or_else(|| {
             if ready {
                 Status { tone: Tone::Good, text: "Music is playing. Press Start, then stay quiet.".into() }
+            } else if self.music_playing() {
+                Status {
+                    tone: Tone::Warn,
+                    text: "Music is playing, but your microphone hears nothing. Is it muted?".into(),
+                }
             } else if self.waited_s > HINT_AFTER_S {
                 Status {
                     tone: Tone::Warn,
@@ -685,10 +692,6 @@ impl Flow {
                 "Didn't hear you",
                 "There was not enough talking in that recording. Press Start and keep talking until the countdown \
                  ends.",
-            ),
-            Some(Retry::MicSilent) => (
-                "The microphone went silent",
-                "That recording was thrown away. Check that your microphone is not muted, then press Start.",
             ),
             Some(_) => (
                 "The sound cut out",
@@ -878,15 +881,15 @@ fn voice_note(best: &Ranked) -> String {
 
 /// Seconds of talking in a voice take, from its 100 ms block levels:
 /// blocks well above the quietest ones. A take of steady room noise has
-/// none, however loud the room is.
+/// none, however loud the room is; so has a muted microphone.
 fn talk_seconds(blocks: &[f32]) -> f64 {
-    let mut heard: Vec<f32> = blocks.iter().copied().filter(|db| *db > MUTED_DBFS).collect();
-    if heard.is_empty() {
+    if blocks.is_empty() {
         return 0.0;
     }
-    heard.sort_by(f32::total_cmp);
-    let floor = heard[heard.len() / 20];
-    let talking = heard.iter().filter(|db| **db > floor + VOICE_OVER_FLOOR_DB).count();
+    let mut sorted: Vec<f32> = blocks.iter().map(|db| db.max(GATED_FLOOR_DBFS)).collect();
+    sorted.sort_by(f32::total_cmp);
+    let floor = sorted[sorted.len() / 20];
+    let talking = sorted.iter().filter(|db| **db > floor + VOICE_OVER_FLOOR_DB).count();
     talking as f64 * BLOCK_FRAMES as f64 / FRAMES_PER_S as f64
 }
 

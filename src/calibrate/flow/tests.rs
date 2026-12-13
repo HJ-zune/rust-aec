@@ -73,7 +73,10 @@ fn a_take_counts_down_and_fills_the_strip_from_the_left() {
     assert_eq!(status(&flow).tone, Tone::Live);
     let Strip::Recording { bars } = view.strip else { panic!("not recording") };
     assert_eq!(bars.len(), BARS / 4);
-    assert!(bars.iter().all(|h| *h > 0.3 && *h <= 1.0));
+    assert!(bars.iter().all(|h| *h > 0.1 && *h <= 1.0));
+    // A song's level moves, and the strip shows it.
+    let (low, high) = bars.iter().fold((1.0f32, 0.0f32), |(lo, hi), h| (lo.min(*h), hi.max(*h)));
+    assert!(high - low > 0.15, "bars from {low} to {high}");
 }
 
 #[test]
@@ -211,21 +214,46 @@ fn talking_before_pressing_start_does_not_spoil_the_take() {
 }
 
 #[test]
-fn a_muted_microphone_is_named_and_blocks_both_steps() {
+fn a_muted_microphone_is_named_once_music_plays_and_ends_a_music_take() {
     let mut feed = Feed::new();
     let mut flow = Flow::new();
-    feed.play(&mut flow, Sound::Muted, 1.0);
-    assert_eq!(status(&flow).text, "Your microphone is silent. Is it muted?");
+    // Silent with nothing playing: that may be a noise gate, so no alarm.
+    feed.play(&mut flow, Sound::Muted, 2.0);
+    assert_eq!(status(&flow).text, "Waiting for music...");
+    feed.play(&mut flow, Sound::MusicMuted, 1.5);
+    assert_eq!(status(&flow).text, "Music is playing, but your microphone hears nothing. Is it muted?");
     assert!(!start_enabled(&flow));
+    flow.press(Action::Primary);
+    assert_eq!(flow.stage(), Stage::MusicCheck);
 
-    // Muted in the middle of a take.
+    // Muted in the middle of the music take.
     let mut flow = Flow::new();
     feed.play(&mut flow, Sound::Music, 2.0);
     flow.press(Action::Primary);
     feed.play(&mut flow, Sound::Music, 5.0);
-    feed.play(&mut flow, Sound::Muted, 1.6);
+    feed.play(&mut flow, Sound::MusicMuted, 1.6);
     assert_eq!(flow.stage(), Stage::MusicCheck);
     assert_eq!(flow.view().title, "The microphone went silent");
+}
+
+#[test]
+fn a_gated_microphone_gets_through_the_voice_step() {
+    let mut feed = Feed::new();
+    let mut flow = at_voice_step(&mut feed);
+    // Digital silence while waiting does not block Start.
+    feed.play(&mut flow, Sound::Muted, 1.5);
+    assert!(start_enabled(&flow));
+    flow.press(Action::Primary);
+    feed.play(&mut flow, Sound::TalkingGated, VOICE_SECONDS);
+    assert_eq!(flow.stage(), Stage::Working);
+
+    // A microphone that stays muted is "didn't hear you", not a crash.
+    let mut flow = at_voice_step(&mut feed);
+    feed.play(&mut flow, Sound::Muted, 1.5);
+    flow.press(Action::Primary);
+    feed.play(&mut flow, Sound::Muted, VOICE_SECONDS);
+    assert_eq!(flow.stage(), Stage::VoiceCheck);
+    assert_eq!(flow.view().title, "Didn't hear you");
 }
 
 #[test]
@@ -323,6 +351,7 @@ fn steady_noise_is_not_talking_however_loud() {
     assert_eq!(talk_seconds(&[]), 0.0);
     assert_eq!(talk_seconds(&[-57.0; 200]), 0.0);
     assert_eq!(talk_seconds(&[-30.0; 200]), 0.0);
+    assert_eq!(talk_seconds(&[-120.0; 200]), 0.0);
     let mut blocks = vec![-55.0f32; 200];
     for b in blocks.iter_mut().take(80) {
         *b = -30.0;
@@ -363,5 +392,5 @@ fn every_screen_is_short_and_never_offers_a_way_to_give_up() {
     assert_eq!(by_name("06-voice-recording").countdown.as_deref(), Some("0:12"));
     assert_eq!(by_name("11-music-stopped").title, "The music stopped");
     assert_eq!(by_name("13-voice-didnt-hear-you").title, "Didn't hear you");
-    assert_eq!(by_name("14-microphone-muted").status.unwrap().text, "Your microphone is silent. Is it muted?");
+    assert!(by_name("14-microphone-muted").status.unwrap().text.ends_with("Is it muted?"));
 }
