@@ -5,12 +5,13 @@
 // outside it (`take_effect`): run the analysis, save a setting, open the
 // report. The Windows side (calibrate_ui.rs) only draws and forwards.
 //
-// The flow is built around the mistakes people make:
+// The flow checks every step before and while it runs:
 //   - Start stays grey until the step can work: music is really playing
 //     for step 1, the speakers are really silent for step 2.
-//   - A take that went wrong (the song ended, something started playing,
-//     nobody talked, the microphone is muted) is thrown away on the spot
-//     and the screen says why, instead of producing a bad result later.
+//   - A take that cannot be used (the song ended, something started
+//     playing, no voice was heard, the microphone is muted) is dropped on
+//     the spot and the screen says why, instead of producing a poor result
+//     later.
 //   - Nothing is applied without a press on "Use this setting".
 
 use std::collections::VecDeque;
@@ -85,7 +86,7 @@ pub enum Stage {
     Failed,
 }
 
-/// Why a take was thrown away.
+/// Why a take could not be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Retry {
     MusicStopped,
@@ -635,15 +636,15 @@ impl Flow {
         let (title, body) = match self.retry {
             Some(Retry::MusicStopped) => (
                 "The music stopped",
-                "That recording was thrown away. Put on something that keeps playing for 40 seconds, then press Start.",
+                "That recording can't be used. Put on something that keeps playing for 40 seconds, then press Start.",
             ),
             Some(Retry::MicSilent) => (
                 "The microphone went silent",
-                "That recording was thrown away. Check that your microphone is not muted, then press Start.",
+                "That recording can't be used. Check that your microphone is not muted, then press Start.",
             ),
             Some(_) => (
                 "The sound cut out",
-                "That recording was thrown away. Check Microphone and Speaker in the tray menu, then press Start.",
+                "That recording can't be used. Check Microphone and Speaker in the tray menu, then press Start.",
             ),
             None => (
                 "Play some music",
@@ -685,7 +686,7 @@ impl Flow {
         let (title, body) = match self.retry {
             Some(Retry::SpeakersNotSilent) => (
                 "Something was playing",
-                "That recording was thrown away. Your voice has to be recorded on its own: pause all sound, then \
+                "That recording can't be used. Your voice has to be recorded on its own: pause all sound, then \
                  press Start.",
             ),
             Some(Retry::NoVoice) => (
@@ -695,7 +696,7 @@ impl Flow {
             ),
             Some(_) => (
                 "The sound cut out",
-                "That recording was thrown away. Check Microphone and Speaker in the tray menu, then press Start.",
+                "That recording can't be used. Check Microphone and Speaker in the tray menu, then press Start.",
             ),
             None => (
                 "Now your voice",

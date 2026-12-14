@@ -168,8 +168,8 @@ fn result(feed: &mut Feed, current: Tuning) -> Flow {
     flow
 }
 
-/// Every screen, in the order a person meets them, then the ones for when
-/// something goes wrong. The names are file names for the pictures.
+/// Every screen, in the order a person meets them, then the ones for takes
+/// that cannot be used. The names are file names for the pictures.
 pub fn screens() -> Vec<(&'static str, View)> {
     let mut out = Vec::new();
     let mut feed = Feed::new();
@@ -203,7 +203,7 @@ pub fn screens() -> Vec<(&'static str, View)> {
     let flow = result(&mut feed, outcome(default).best.measured.tuning);
     out.push(("10-already-best", flow.view()));
 
-    // Mistakes.
+    // Takes that cannot be used.
     let mut flow = Flow::new();
     feed.play(&mut flow, Sound::Music, 2.0);
     flow.press(Action::Primary);
