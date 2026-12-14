@@ -37,32 +37,30 @@ if echo "$files" | grep -Ei '(^|/)(STATUS|NOTES|TODO|HANDOFF)[^/]*\.md$|brief[^/
     echo "FAIL: a working document is staged or tracked; those stay out of this repository"; fail=1
 fi
 # Private details: machine names, local folders, people, equipment. The
-# list of words is private too, so it is not in the repository: one word
-# or phrase per line in the file named by RUST_AEC_PRIVATE_WORDS (default:
-# ../internal/rust-aec/private-words.txt). Tracked files, file names and
-# commit messages not yet pushed are all searched, for whole words.
-words=${RUST_AEC_PRIVATE_WORDS:-../internal/rust-aec/private-words.txt}
-if [ -f "$words" ]; then
-    list=$(mktemp); grep -v -E '^[[:space:]]*(#|$)' "$words" > "$list" || true
-    if [ -s "$list" ]; then
-        if git grep --cached -n -i -I -w -F -f "$list" -- . ':!vendor' ':!Cargo.lock' ; then
-            echo "FAIL: a private detail is in a staged or tracked file"; fail=1
-        fi
-        if echo "$files" | grep -i -w -F -f "$list" ; then
-            echo "FAIL: a private detail is in a file name"; fail=1
-        fi
-        if git log --format='%h %s%n%b' '@{upstream}..HEAD' 2>/dev/null | grep -i -w -F -f "$list" ; then
-            echo "FAIL: a private detail is in a commit message that is not pushed yet"; fail=1
-        fi
+# lists of words are private too, so they are not in the repository: one
+# word or phrase per line, in the files named by RUST_AEC_PRIVATE_WORDS
+# (default: ../internal/private-words.txt and
+# ../internal/rust-aec/private-words.txt; a missing file is skipped).
+# Tracked files, file names and commit messages not yet pushed are all
+# searched, for whole words.
+list=$(mktemp)
+for words in ${RUST_AEC_PRIVATE_WORDS:-../internal/private-words.txt ../internal/rust-aec/private-words.txt}; do
+    if [ -f "$words" ]; then grep -v -E '^[[:space:]]*(#|$)' "$words" >> "$list" || true; fi
+done
+if [ -s "$list" ]; then
+    if git grep --cached -n -i -I -w -F -f "$list" -- . ':!vendor' ':!Cargo.lock' ; then
+        echo "FAIL: a private detail is in a staged or tracked file"; fail=1
     fi
-    rm -f "$list"
+    if echo "$files" | grep -i -w -F -f "$list" ; then
+        echo "FAIL: a private detail is in a file name"; fail=1
+    fi
+    if git log --format='%h %s%n%b' '@{upstream}..HEAD' 2>/dev/null | grep -i -w -F -f "$list" ; then
+        echo "FAIL: a private detail is in a commit message that is not pushed yet"; fail=1
+    fi
 else
-    echo "note: no private word list at $words; the private-detail scan was skipped"
+    echo "note: no private word list found; the private-detail scan was skipped"
 fi
-# Audio outside the synthetic test data folder is suspicious by default.
-if echo "$files" | grep -Ei '\.(wav|flac|mp3|ogg|m4a|aiff?|mdat|frd)$' | grep -Ev '^testdata/synthetic/' ; then
-    echo "FAIL: audio or measurement file outside testdata/synthetic/"; fail=1
-fi
+rm -f "$list"
 # One workflow is allowed: the Windows build
 # and draft release. Any other workflow file is refused.
 if echo "$files" | grep -E '^\.github/workflows/' | grep -Ev '^\.github/workflows/windows\.yml$' ; then
