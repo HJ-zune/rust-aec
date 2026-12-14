@@ -1,4 +1,6 @@
-// The owner's own room and voice, used when the files are on this machine.
+// A measured room and a recorded voice, used when the files are on this
+// machine. Bring your own: put the five files named below in
+// `testdata/private/` (or point RUST_AEC_PRIVATE_DIR at them).
 //
 // Private audio never enters the repo. The files live in a directory
 // outside version control; when it is missing every loader here returns
@@ -114,7 +116,7 @@ pub fn load_private_rooms() -> Option<PrivateRooms> {
     load_private_rooms_from(&dir).map_err(|e| eprintln!("private room not used: {e:#}")).ok()
 }
 
-/// The owner's voice recording from a directory, as recorded (48 kHz, any
+/// The recorded voice from a directory, as recorded (48 kHz, any
 /// number of channels mixed to one). Exactly `VOICE_FILE`: other takes
 /// that may sit beside it are ignored.
 pub fn load_private_voice_from(dir: impl AsRef<Path>) -> Result<Vec<f32>> {
@@ -140,13 +142,13 @@ pub fn load_private_voice() -> Option<Vec<f32>> {
 }
 
 impl RoomIr {
-    /// The owner's room, talker seated, each speaker measured on its own.
+    /// The measured room, talker seated, each speaker measured on its own.
     /// `None` without the private files.
     pub fn private() -> Option<Self> {
         load_private_rooms().map(|r| r.stereo)
     }
 
-    /// The owner's room seated and with the seat empty ("talker moved"),
+    /// The measured room seated and with the seat empty ("talker moved"),
     /// as mono-fed pairs: use them with stereo width 0. `None` without the
     /// private files.
     pub fn private_seated_and_empty() -> Option<(Self, Self)> {

@@ -20,7 +20,7 @@
 // the talker is really talking.
 //
 // Levels are absolute (dBFS RMS) because the canceller has absolute level
-// thresholds. The defaults are the owner's measurements: loud music at
+// thresholds. The defaults come from a real desk setup: loud music at
 // -12 dBFS, a room that returns pink noise from the left speaker 19 dB
 // down, a voice at -35 dBFS while talking, a noise floor at -57 dBFS that
 // is mostly below 40 Hz. The echo level is not set: it follows from the
@@ -48,7 +48,7 @@ use crate::wav::{self, SampleFormat, Wav};
 
 const FS: f64 = SAMPLE_RATE as f64;
 
-/// Music level in the reference while it plays, dBFS RMS: the owner's
+/// Music level in the reference while it plays, dBFS RMS: the
 /// loud-music case.
 pub const DEFAULT_MUSIC_DBFS: f64 = -12.0;
 /// Voice level at the microphone while talking, dBFS RMS.
@@ -76,7 +76,7 @@ pub const PRIVATE_VOICE_HIGHPASS_HZ: f64 = 60.0;
 pub enum VoiceSource {
     /// The synthetic voice, generated from the scene's seed.
     Synthetic,
-    /// A recording (48 kHz mono), such as the owner's. If the scene needs
+    /// A recording (48 kHz mono), such as a private one. If the scene needs
     /// more voice than the recording holds, it starts over.
     Recorded(Arc<Vec<f32>>),
 }
@@ -189,13 +189,13 @@ impl SceneSpec {
         Self { room_switch: Some(RoomSwitch { room: RoomIr::synthetic_moved(), at_s }), ..Self::synthetic() }
     }
 
-    /// The owner's room and voice. `None` when the private files are not
+    /// The measured room and recorded voice. `None` when the private files are not
     /// on this machine. Same levels and timeline as the synthetic scene.
     pub fn private() -> Option<Self> {
         Self { room: RoomIr::private()?, ..Self::synthetic() }.with_private_voice()
     }
 
-    /// The owner's room with the talker leaving the seat `at_s` seconds
+    /// The measured room with the talker leaving the seat `at_s` seconds
     /// in, and his voice. The seat-empty room was only measured with both
     /// speakers playing together, so this scene feeds both speakers the
     /// same signal (stereo width 0) and uses the both-speakers responses
@@ -205,7 +205,7 @@ impl SceneSpec {
         Self { room: seated, room_switch: Some(RoomSwitch { room: empty, at_s }), stereo_width: 0.0, ..Self::synthetic() }.with_private_voice()
     }
 
-    /// Swap in the owner's voice recording (with its rumble filtered out).
+    /// Swap in the recorded voice (with its rumble filtered out).
     /// `None` when it is not on this machine.
     pub fn with_private_voice(mut self) -> Option<Self> {
         self.voice = VoiceSource::Recorded(Arc::new(load_private_voice()?));
@@ -445,7 +445,7 @@ fn set_reference_level(reference: &mut [f32], music_runs: &[(usize, usize)], dbf
 
 /// The room's noise floor at a level: rumble below about 30 Hz carrying
 /// nearly all the energy, plus a pink part 17 dB under it. This is what
-/// the owner's room measures like (most of its noise is below 40 Hz).
+/// a real room measures like (most of its noise is below 40 Hz).
 pub fn noise_floor(seed: u64, len: usize, dbfs: f64) -> Vec<f32> {
     if len == 0 {
         return Vec::new();
@@ -657,7 +657,7 @@ mod tests {
 
     #[test]
     fn pink_noise_from_the_left_speaker_reads_19_db_down() {
-        // The owner's measurement, replayed: pink noise at -12 dBFS RMS on
+        // A real measurement, replayed: pink noise at -12 dBFS RMS on
         // the left speaker only reads about -31 dBFS at the microphone.
         let frames = 12 * SAMPLE_RATE;
         let mut pink = pink_noise(8, frames);
@@ -826,7 +826,7 @@ mod tests {
         println!("music at -18 dBFS: echo {:.2} dBFS, voice to echo {:+.2} dB", softer.echo_dbfs.unwrap(), softer.voice_to_echo_db.unwrap());
         assert!((softer.music_dbfs.unwrap() + 18.0).abs() < 0.5);
         assert!((softer.echo_dbfs.unwrap() - plain.echo_dbfs.unwrap() + 6.0).abs() < 0.1);
-        // Pink noise as the music, both speakers: the echo is the owner's
+        // Pink noise as the music, both speakers: the echo is the measured
         // -31 dBFS "and a little more", the voice 4 to 6 dB under it.
         let pink = scene_levels(&SceneSpec::synthetic().with_music(MusicKind::Pink, DEFAULT_STEREO_WIDTH).with_timeline(&timeline).build());
         println!("pink noise as music: echo {:.2} dBFS, voice to echo {:+.2} dB", pink.echo_dbfs.unwrap(), pink.voice_to_echo_db.unwrap());

@@ -1,5 +1,5 @@
 // The synthetic room: a pair of impulse responses built in code from the
-// measurements in section 7 of the brief. Nothing is stored: the generator
+// measurements of a real room. Nothing is stored: the generator
 // with its fixed seeds is the room.
 //
 // Each speaker's response is five parts, each given a share of the energy:
@@ -363,7 +363,7 @@ fn rooms() -> &'static (RoomIr, RoomIr) {
 }
 
 impl RoomIr {
-    /// The synthetic room with the talker seated: the room the brief's
+    /// The synthetic room with the talker seated: the room those
     /// measurements describe. Always the same samples.
     pub fn synthetic() -> Self {
         rooms().0.clone()

@@ -100,7 +100,7 @@ fn move_time_s(timeline: &[(SegmentKind, f64)]) -> f64 {
     t / 2.0
 }
 
-/// The owner's measured case: pink noise at -12 dBFS reads -31 dBFS at the
+/// A measured case: pink noise at -12 dBFS reads -31 dBFS at the
 /// microphone and the voice -35 dBFS, so the voice sits 4 dB under the echo.
 pub const VOICE_TO_ECHO_DB: f64 = -4.0;
 /// A louder-music case: the voice 10 dB under the echo.
@@ -133,8 +133,8 @@ pub fn synthetic_scenes(quick: bool) -> Vec<SceneDef> {
     let base = || SceneSpec::synthetic().with_timeline(&timeline);
     let mut scenes = vec![scene_def(
         "synthetic",
-        "Synthetic room, the owner's levels",
-        "The synthetic room built from the measured facts, music-like stereo mix (left and right \
+        "Synthetic room, standard levels",
+        "The synthetic room, music-like stereo mix (left and right \
          about 60% alike), synthetic voice.",
         base().with_voice_to_echo_db(VOICE_TO_ECHO_DB),
     )];
@@ -621,21 +621,35 @@ pub fn run_sweep(args: &SweepArgs, log: &(dyn Fn(&str) + Sync)) -> Result<SweepO
     Ok(output)
 }
 
-/// Put the sweep's tables into a markdown document. Blocks that were not
-/// run keep their old content.
+/// Put the sweep's synthetic tables into a markdown document. A sweep that
+/// did not run them leaves the document as it is.
+///
+/// Tables made from private recordings are never put into this document,
+/// which is meant to be published: they go to a file next to the
+/// recordings (`private_document`).
 pub fn update_document(doc: &str, output: &SweepOutput) -> String {
-    let mut doc = doc.to_string();
-    if let Some(text) = &output.synthetic {
-        doc = replace_block(&doc, BLOCK_SYNTHETIC, text);
+    match &output.synthetic {
+        Some(text) => replace_block(doc, BLOCK_SYNTHETIC, text),
+        None => doc.to_string(),
     }
-    if let Some(text) = &output.private {
-        doc = replace_block(&doc, BLOCK_PRIVATE, text);
-    }
-    doc
 }
 
+/// The tables made from private recordings, as a document of their own.
+/// `None` when those scenes were not run.
+pub fn private_document(output: &SweepOutput) -> Option<String> {
+    output.private.as_ref().map(|text| {
+        format!("# Bench results on the private recordings
+
+Not for publication: keep this file with the recordings.
+
+{text}")
+    })
+}
+
+/// File name of `private_document`, inside the private recordings' folder.
+pub const PRIVATE_DOCUMENT: &str = "BENCH-private.md";
+
 pub const BLOCK_SYNTHETIC: &str = "synthetic";
-pub const BLOCK_PRIVATE: &str = "private";
 
 fn marker(name: &str, end: bool) -> String {
     format!("<!-- bench:{name}:{} -->", if end { "end" } else { "start" })
@@ -768,12 +782,23 @@ mod tests {
     }
 
     #[test]
-    fn a_document_keeps_the_block_that_was_not_run() {
-        let doc = replace_block("# Bench\n", BLOCK_PRIVATE, "old private tables");
-        let output = SweepOutput { synthetic: Some("new synthetic tables".into()), private: None, csv: String::new() };
-        let updated = update_document(&doc, &output);
-        assert_eq!(read_block(&updated, BLOCK_PRIVATE), Some("old private tables"));
+    fn tables_from_private_recordings_never_reach_the_published_document() {
+        let doc = "# Bench\n\nHand-written.\n";
+        let output = SweepOutput {
+            synthetic: Some("new synthetic tables".into()),
+            private: Some("PRIVATE ROOM TABLES".into()),
+            csv: String::new(),
+        };
+        let updated = update_document(doc, &output);
         assert_eq!(read_block(&updated, BLOCK_SYNTHETIC), Some("new synthetic tables"));
+        assert!(!updated.contains("PRIVATE ROOM TABLES"));
+        // They are a document of their own, for the recordings' folder.
+        assert!(private_document(&output).unwrap().contains("PRIVATE ROOM TABLES"));
+        // A sweep of the private scenes alone changes nothing in it.
+        let only_private = SweepOutput { synthetic: None, private: Some("x".into()), csv: String::new() };
+        assert_eq!(update_document(doc, &only_private), doc);
+        let none = SweepOutput { synthetic: None, private: None, csv: String::new() };
+        assert!(private_document(&none).is_none());
     }
 
     #[test]

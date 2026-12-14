@@ -7,7 +7,7 @@
 //   music     music-like signals from a seed (pink, multitone, sweeps, mix)
 //   ir        the pair of room impulse responses and their analysis
 //   synth     the synthetic room, generated from the measured facts
-//   private   the owner's measured room and voice, when the files exist
+//   private   a measured room and a recorded voice, when the files exist
 //   voice     synthetic voice, voice activity, inserted pauses
 //   resample  clock drift in parts per million
 //   scene     the spec and builder that put it all together

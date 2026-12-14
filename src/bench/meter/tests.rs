@@ -187,7 +187,7 @@ fn loud() -> &'static Scene {
     SCENE.get_or_init(|| build_scene(0.0))
 }
 
-/// The owner's case: voice 10 dB below the echo.
+/// The hard case: voice 10 dB below the echo.
 fn quiet() -> &'static Scene {
     static SCENE: OnceLock<Scene> = OnceLock::new();
     SCENE.get_or_init(|| build_scene(-10.0))
@@ -765,8 +765,8 @@ fn pipeline_that_is_not_a_plain_delay_scores_as_untouched() {
     at_most("voice_kept_db with the correction off", raw.voice_kept_db, truth.kept_db - 0.5);
 }
 
-/// Low rumble: noise below 40 Hz only, 26 dB under the echo, as in the
-/// owner's room.
+/// Low rumble: noise below 40 Hz only, 26 dB under the echo, as in a
+/// real room.
 fn rumble_scene() -> Scene {
     let mut scene = quiet().clone();
     let mut rumble = low_pass(&white(scene.len(), 44, 1.0), 40.0);

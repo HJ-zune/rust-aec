@@ -70,8 +70,9 @@ small window walks you through it in about a minute and a half.
    and how much the best one does. **Use this setting** switches to it; **Calibrate again** starts
    over. Closing the window changes nothing.
 
-It is hard to get wrong. If the song ends early, something plays during the voice step, the
-microphone is muted or nobody talks, that recording is thrown away and the window says what to do.
+The window checks each recording as it is made. If the song ends early, something plays during
+the voice step, the microphone is muted or no voice is heard, it says so and you repeat only that
+step.
 
 Behind the scenes the two recordings are added together, which is what the microphone hears when
 you talk over music, except that now the music and the voice are known separately. Thirty settings

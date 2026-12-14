@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FULL check (brief section 3): run at each tag.
+# FULL check: run before each release.
 #   1. every test
 #   2. the whole bench on the synthetic room (and on the private recordings
 #      when testdata/private/ holds them)

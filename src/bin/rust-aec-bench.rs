@@ -73,6 +73,12 @@ fn cmd_sweep(args: &[String]) -> Result<()> {
             };
             std::fs::write(path, sweep::update_document(&doc, &output))?;
             println!("tables written to {}", path.display());
+            // Tables from private recordings stay with the recordings.
+            if let (Some(text), Some(dir)) = (sweep::private_document(&output), rust_aec::bench::room::private_dir()) {
+                let private = dir.join(sweep::PRIVATE_DOCUMENT);
+                std::fs::write(&private, text)?;
+                println!("private tables written to {}", private.display());
+            }
         }
         None => {
             for text in [&output.synthetic, &output.private].into_iter().flatten() {

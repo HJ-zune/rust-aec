@@ -11,7 +11,7 @@ use super::music::pink_power_at;
 const FS: f64 = SAMPLE_RATE as f64;
 
 /// Pink noise played at some level from the left speaker reads this much
-/// lower at the microphone. Measured on the owner's setup (-12 dBFS RMS at
+/// lower at the microphone. Measured on a real setup (-12 dBFS RMS at
 /// the speaker, about -31 dBFS RMS at the microphone); every room the bench
 /// uses is scaled to it, because the canceller has absolute level thresholds.
 pub const LEFT_PINK_GAIN_DB: f64 = -19.0;

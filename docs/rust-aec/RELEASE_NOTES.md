@@ -18,7 +18,7 @@ Updating: exit rust-aec from the tray, replace `rust-aec.exe`, start it again. Y
 
 - You see the microphone's level live, a waveform filling up during each recording, and a countdown.
 - **Start** only lights up when the step can work: when music is really playing for step 1, and when the speakers are really silent for step 2.
-- A recording that went wrong is thrown away at once and the window says why: the music stopped, something played during the voice step, nobody talked, the microphone is muted.
+- Each recording is checked as it is made. If it cannot be used (the music stopped, something played during the voice step, no voice was heard, the microphone is muted), the window says why at once and only that step is repeated.
 - The result is two bars (music removed now, and with the best setting) and two buttons: **Use this setting** and **Calibrate again**. Closing the window changes nothing.
 - The report in the `calibration` folder now names the recommended settings as tray menu choices and as `rust-aec.cfg` keys.
 

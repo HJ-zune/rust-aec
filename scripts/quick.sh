@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# QUICK check (brief section 3): run before every merge to the work branch.
+# QUICK check: run before every commit to the work branch.
 #   1. cargo test for the platform-neutral code
 #   2. a type-check of the Windows-only code (scripts/wincheck.sh), where it can run
 #   3. the item's own scripted check, if one is passed as arguments
-#   4. a scan that no private audio, secret or unexpected workflow file is staged or tracked
+#   4. a scan that no private audio, private detail, working document, secret or
+#      unexpected workflow file is staged or tracked
 # Usage: scripts/quick.sh [item check command ...]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -30,15 +31,39 @@ files=$( { git diff --cached --name-only --diff-filter=ACMR; git ls-files; } | s
 if echo "$files" | grep -E '^testdata/private/' ; then
     echo "FAIL: files under testdata/private/ are staged or tracked"; fail=1
 fi
-# The owner's recordings by name, wherever they might be copied to.
-if echo "$files" | grep -Ei '(private-recording)' ; then
-    echo "FAIL: a file named like a private recording is staged or tracked"; fail=1
+# This repository is public. Working documents (briefs, status logs, notes
+# on who works how and on which machine) are kept somewhere private.
+if echo "$files" | grep -Ei '(^|/)(STATUS|NOTES|TODO|HANDOFF)[^/]*\.md$|brief[^/]*\.md$|(^|/)(internal|notes)/' ; then
+    echo "FAIL: a working document is staged or tracked; those stay out of this repository"; fail=1
+fi
+# Private details: machine names, local folders, people, equipment. The
+# list of words is private too, so it is not in the repository: one word
+# or phrase per line in the file named by RUST_AEC_PRIVATE_WORDS (default:
+# ../internal/rust-aec/private-words.txt). Tracked files, file names and
+# commit messages not yet pushed are all searched, for whole words.
+words=${RUST_AEC_PRIVATE_WORDS:-../internal/rust-aec/private-words.txt}
+if [ -f "$words" ]; then
+    list=$(mktemp); grep -v -E '^[[:space:]]*(#|$)' "$words" > "$list" || true
+    if [ -s "$list" ]; then
+        if git grep --cached -n -i -I -w -F -f "$list" -- . ':!vendor' ':!Cargo.lock' ; then
+            echo "FAIL: a private detail is in a staged or tracked file"; fail=1
+        fi
+        if echo "$files" | grep -i -w -F -f "$list" ; then
+            echo "FAIL: a private detail is in a file name"; fail=1
+        fi
+        if git log --format='%h %s%n%b' '@{upstream}..HEAD' 2>/dev/null | grep -i -w -F -f "$list" ; then
+            echo "FAIL: a private detail is in a commit message that is not pushed yet"; fail=1
+        fi
+    fi
+    rm -f "$list"
+else
+    echo "note: no private word list at $words; the private-detail scan was skipped"
 fi
 # Audio outside the synthetic test data folder is suspicious by default.
 if echo "$files" | grep -Ei '\.(wav|flac|mp3|ogg|m4a|aiff?|mdat|frd)$' | grep -Ev '^testdata/synthetic/' ; then
     echo "FAIL: audio or measurement file outside testdata/synthetic/"; fail=1
 fi
-# One workflow is allowed (owner's decision, 2026-12-13): the Windows build
+# One workflow is allowed: the Windows build
 # and draft release. Any other workflow file is refused.
 if echo "$files" | grep -E '^\.github/workflows/' | grep -Ev '^\.github/workflows/windows\.yml$' ; then
     echo "FAIL: a workflow file other than .github/workflows/windows.yml is staged or tracked"; fail=1

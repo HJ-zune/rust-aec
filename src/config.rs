@@ -57,7 +57,7 @@ impl Default for Tuning {
             stereo_reference: false,
             // 240 ms of room. Was 25 until v0.5.0: in the bench 60 blocks never
             // removed less than 25 and removed far more on steady sound, and
-            // the owner preferred it by ear on his own setup.
+            // it was preferred by ear on a real setup.
             filter_blocks: 60,
             mic_delay_ms: 40,
         }
