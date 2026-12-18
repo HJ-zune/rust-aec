@@ -9,13 +9,10 @@ microphone to Discord, Zoom, Teams, OBS or anything else.
 It is built for the hard case: loud speakers, a microphone on the desk or on a boom, and a voice that
 is quieter than the music by the time both reach the microphone.
 
-```mermaid
-flowchart LR
-    mic(["Your microphone"]) --> aec
-    spk(["What your speakers play"]) --> aec
-    aec["rust-aec<br/>takes the speakers' sound<br/>out of the microphone"] --> out(["CABLE Output<br/>a virtual microphone"])
-    out --> app(["Discord, Zoom, OBS ..."])
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+  <img src="docs/images/how-it-works-light.svg" alt="The microphone hears your voice and the music. rust-aec takes what the speakers play out of it and sends just your voice to CABLE Output, which Discord, Zoom, Teams or OBS use as their microphone.">
+</picture>
 
 ## Quick start
 
